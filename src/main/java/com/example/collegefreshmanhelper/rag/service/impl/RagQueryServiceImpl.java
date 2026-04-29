@@ -46,7 +46,7 @@ public class RagQueryServiceImpl implements RagQueryService {
         result.setFallback(resolved.topMatches().isEmpty());
         result.setSources(resolved.topMatches().stream().map(item -> toSource(item.knowledge())).toList());
         result.setAnswer(resolved.topMatches().isEmpty()
-                ? buildFallbackAnswer(resolved.category())
+                ? buildZeroHitAnswer(resolved.question(), resolved.category())
                 : buildAnswer(resolved.question(), resolved.category(), resolved.topMatches()));
         return result;
     }
@@ -61,8 +61,7 @@ public class RagQueryServiceImpl implements RagQueryService {
         try {
             String answer;
             if (resolved.topMatches().isEmpty()) {
-                answer = buildFallbackAnswer(resolved.category());
-                streamText(answer, chunkConsumer);
+                answer = buildZeroHitAnswerStream(resolved.question(), resolved.category(), chunkConsumer);
             } else {
                 answer = buildAnswerStream(resolved.question(), resolved.category(), resolved.topMatches(), chunkConsumer);
             }
@@ -254,6 +253,40 @@ public class RagQueryServiceImpl implements RagQueryService {
             }
         }
         String fallbackAnswer = buildAnswer(question, category, matches);
+        streamText(fallbackAnswer, chunkConsumer);
+        return fallbackAnswer;
+    }
+
+    private String buildZeroHitAnswer(String question, String category) {
+        if (bailianLlmService.isAvailable()) {
+            try {
+                String llmAnswer = bailianLlmService.answerWithoutSources(question);
+                if (StringUtils.hasText(llmAnswer)) {
+                    return llmAnswer;
+                }
+            } catch (Exception ignored) {
+                // 大模型失败时回落到固定兜底文案。
+            }
+        }
+        return buildFallbackAnswer(category);
+    }
+
+    private String buildZeroHitAnswerStream(String question, String category, Consumer<AssistantStreamChunkVO> chunkConsumer) {
+        if (bailianLlmService.isAvailable()) {
+            try {
+                String streamed = bailianLlmService.streamAnswerWithoutSources(question, chunk -> {
+                    if (StringUtils.hasText(chunk)) {
+                        chunkConsumer.accept(deltaChunk(chunk));
+                    }
+                });
+                if (StringUtils.hasText(streamed)) {
+                    return streamed;
+                }
+            } catch (Exception ignored) {
+                // 大模型失败时回落到固定兜底文案。
+            }
+        }
+        String fallbackAnswer = buildFallbackAnswer(category);
         streamText(fallbackAnswer, chunkConsumer);
         return fallbackAnswer;
     }

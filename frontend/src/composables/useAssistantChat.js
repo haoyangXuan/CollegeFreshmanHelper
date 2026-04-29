@@ -9,6 +9,7 @@ export function useAssistantChat() {
   const loading = ref(false)
   const result = ref(null)
   const lastQuestion = ref('')
+  const requestCount = ref(0)
   let activeController = null
 
   async function submitQuestion() {
@@ -23,13 +24,15 @@ export function useAssistantChat() {
 
     activeController = new AbortController()
     loading.value = true
+    requestCount.value += 1
     lastQuestion.value = question
     result.value = {
       question,
       answer: '',
       matchedCount: 0,
       fallback: false,
-      sources: []
+      sources: [],
+      status: 'streaming'
     }
 
     try {
@@ -44,14 +47,16 @@ export function useAssistantChat() {
               answer: result.value?.answer || '',
               matchedCount: chunk.matchedCount || 0,
               fallback: Boolean(chunk.fallback),
-              sources: chunk.sources || []
+              sources: chunk.sources || [],
+              status: 'streaming'
             }
             return
           }
           if (chunk.type === 'delta') {
             result.value = {
               ...(result.value || {}),
-              answer: `${result.value?.answer || ''}${chunk.content || ''}`
+              answer: `${result.value?.answer || ''}${chunk.content || ''}`,
+              status: 'streaming'
             }
             return
           }
@@ -61,14 +66,25 @@ export function useAssistantChat() {
               answer: chunk.answer || result.value?.answer || '',
               matchedCount: typeof chunk.matchedCount === 'number' ? chunk.matchedCount : (result.value?.matchedCount || 0),
               fallback: typeof chunk.fallback === 'boolean' ? chunk.fallback : Boolean(result.value?.fallback),
-              sources: chunk.sources || result.value?.sources || []
+              sources: chunk.sources || result.value?.sources || [],
+              status: 'done'
             }
           }
         }
       })
     } catch (error) {
       if (error.name !== 'AbortError') {
+        result.value = {
+          ...(result.value || {}),
+          status: 'error',
+          errorMessage: error.message
+        }
         ElMessage.error(error.message)
+      } else if (result.value) {
+        result.value = {
+          ...result.value,
+          status: 'aborted'
+        }
       }
     } finally {
       activeController = null
@@ -80,12 +96,20 @@ export function useAssistantChat() {
     form.question = question
   }
 
+  function stopStreaming() {
+    if (activeController) {
+      activeController.abort()
+    }
+  }
+
   return {
     form,
     loading,
     result,
     lastQuestion,
+    requestCount,
     submitQuestion,
-    fillExample
+    fillExample,
+    stopStreaming
   }
 }

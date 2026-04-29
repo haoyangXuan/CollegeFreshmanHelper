@@ -10,4 +10,8 @@ public interface BailianLlmService {
     String answerFromSources(String question, List<String> sources);
 
     String streamAnswerFromSources(String question, List<String> sources, Consumer<String> chunkConsumer);
+
+    String answerWithoutSources(String question);
+
+    String streamAnswerWithoutSources(String question, Consumer<String> chunkConsumer);
 }
