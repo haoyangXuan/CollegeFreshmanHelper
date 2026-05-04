@@ -65,3 +65,9 @@ rag:
     temperature: 0.2
     embedding-candidate-limit: 10
     llm-source-limit: 4
+  qdrant:
+    enabled: true
+    base-url: http://127.0.0.1:6333
+    collection-name: freshman_qa
+    search-limit: 8
+    score-threshold: 0.55

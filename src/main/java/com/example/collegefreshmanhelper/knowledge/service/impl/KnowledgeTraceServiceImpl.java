@@ -47,6 +47,20 @@ public class KnowledgeTraceServiceImpl implements KnowledgeTraceService {
     }
 
     @Override
+    public Map<Long, KnowledgeQaTrace> getEnabledMapByIds(List<Long> knowledgeIds) {
+        if (knowledgeIds == null || knowledgeIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return knowledgeQaTraceMapper.selectList(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<KnowledgeQaTrace>()
+                        .in(KnowledgeQaTrace::getId, knowledgeIds)
+                        .eq(KnowledgeQaTrace::getStatus, 2)
+                        .isNotNull(KnowledgeQaTrace::getQuestionText)
+                        .isNotNull(KnowledgeQaTrace::getAnswerText))
+                .stream()
+                .collect(Collectors.toMap(KnowledgeQaTrace::getId, Function.identity()));
+    }
+
+    @Override
     public PageResult<AdminKnowledgeVO> pageKnowledge(long pageNum, long pageSize, String keyword, Integer status, String category) {
         Page<KnowledgeQaTrace> page = new Page<>(pageNum, pageSize);
         Page<KnowledgeQaTrace> query = knowledgeQaTraceMapper.selectPage(page,
@@ -114,7 +128,7 @@ public class KnowledgeTraceServiceImpl implements KnowledgeTraceService {
 
     private void validateStatus(Integer status) {
         if (status == null || (status != 1 && status != 2 && status != 4)) {
-            throw new BusinessException("知识条目状态仅支持 1待向量化 2已启用 4已下线");
+            throw new BusinessException("知识条目状态仅支持 1待同步检索库 2已启用 4已下线");
         }
     }
 

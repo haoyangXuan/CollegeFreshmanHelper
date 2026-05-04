@@ -23,6 +23,9 @@ public class BailianEmbeddingServiceImpl implements BailianEmbeddingService {
     private final BailianProperties properties;
     private final ObjectMapper objectMapper;
 
+    /**
+     * 根据配置和 API Key 判断 Embedding 服务当前是否可调用。
+     */
     @Override
     public boolean isAvailable() {
         return properties.isEnabled()
@@ -30,6 +33,9 @@ public class BailianEmbeddingServiceImpl implements BailianEmbeddingService {
                 && StringUtils.hasText(properties.getApiKey());
     }
 
+    /**
+     * 调用百炼 Embedding 接口，将多段文本批量转换成向量列表。
+     */
     @Override
     public List<List<Double>> embedTexts(List<String> texts) {
         if (!isAvailable() || texts == null || texts.isEmpty()) {
@@ -57,6 +63,21 @@ public class BailianEmbeddingServiceImpl implements BailianEmbeddingService {
         return vectors;
     }
 
+    /**
+     * 将单个查询文本包装成批量请求，复用统一的 Embedding 调用逻辑。
+     */
+    @Override
+    public List<Double> embedQuery(String text) {
+        if (!isAvailable() || !StringUtils.hasText(text)) {
+            return List.of();
+        }
+        List<List<Double>> vectors = embedTexts(List.of(text.trim()));
+        return vectors.isEmpty() ? List.of() : vectors.get(0);
+    }
+
+    /**
+     * 执行底层 HTTP 请求并将返回体解析为 JSON。
+     */
     private JsonNode invoke(String path, Map<String, Object> payload) {
         try {
             String body = RestClient.builder()

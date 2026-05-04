@@ -9,8 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
-import org.springframework.web.client.RestClient;
-
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -35,6 +33,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
     private final BailianProperties properties;
     private final ObjectMapper objectMapper;
 
+    /**
+     * 根据配置和 API Key 判断 LLM 当前是否可用。
+     */
     @Override
     public boolean isAvailable() {
         return properties.isEnabled()
@@ -42,18 +43,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
                 && StringUtils.hasText(properties.getApiKey());
     }
 
-    @Override
-    public String answerFromSources(String question, List<String> sources) {
-        if (!isAvailable() || !StringUtils.hasText(question) || sources == null || sources.isEmpty()) {
-            return null;
-        }
-
-        JsonNode root = invoke("/chat/completions", buildPayload(question, sources, false));
-        JsonNode content = root.path("choices").path(0).path("message").path("content");
-        String answer = content.isMissingNode() ? null : content.asText();
-        return StringUtils.hasText(answer) ? answer.trim() : null;
-    }
-
+    /**
+     * 在有知识来源的前提下，向百炼请求流式回答，并把增量内容持续推给上层。
+     */
     @Override
     public String streamAnswerFromSources(String question, List<String> sources, Consumer<String> chunkConsumer) {
         if (!isAvailable() || !StringUtils.hasText(question) || sources == null || sources.isEmpty()) {
@@ -113,17 +105,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         }
     }
 
-    @Override
-    public String answerWithoutSources(String question) {
-        if (!isAvailable() || !StringUtils.hasText(question)) {
-            return null;
-        }
-        JsonNode root = invoke("/chat/completions", buildNoSourcePayload(question, false));
-        JsonNode content = root.path("choices").path(0).path("message").path("content");
-        String answer = content.isMissingNode() ? null : content.asText();
-        return StringUtils.hasText(answer) ? answer.trim() : null;
-    }
-
+    /**
+     * 在没有知识命中时，向百炼请求流式谨慎回答。
+     */
     @Override
     public String streamAnswerWithoutSources(String question, Consumer<String> chunkConsumer) {
         if (!isAvailable() || !StringUtils.hasText(question)) {
@@ -132,6 +116,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         return streamCompletion(buildNoSourcePayload(question, true), chunkConsumer);
     }
 
+    /**
+     * 将用户问题和知识片段拼装成给大模型使用的 Prompt。
+     */
     private String buildPrompt(String question, List<String> sources) {
         StringBuilder builder = new StringBuilder();
         builder.append("用户问题：").append(question.trim()).append("\n\n");
@@ -145,6 +132,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         return builder.toString();
     }
 
+    /**
+     * 构造“有知识来源”场景下的聊天请求体。
+     */
     private Map<String, Object> buildPayload(String question, List<String> sources, boolean stream) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getLlmModel());
@@ -163,6 +153,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         return payload;
     }
 
+    /**
+     * 构造“无知识命中”场景下的聊天请求体。
+     */
     private Map<String, Object> buildNoSourcePayload(String question, boolean stream) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", properties.getLlmModel());
@@ -181,6 +174,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         return payload;
     }
 
+    /**
+     * 复用统一的流式 HTTP 调用逻辑，按数据帧拼接并输出增量内容。
+     */
     private String streamCompletion(Map<String, Object> payload, Consumer<String> chunkConsumer) {
         try {
             HttpRequest request = HttpRequest.newBuilder()
@@ -235,6 +231,9 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         }
     }
 
+    /**
+     * 从百炼流式返回帧中提取本次新增的文本内容。
+     */
     private String extractDeltaContent(JsonNode root) {
         JsonNode deltaNode = root.path("choices").path(0).path("delta").path("content");
         if (deltaNode.isTextual()) {
@@ -257,21 +256,4 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         return null;
     }
 
-    private JsonNode invoke(String path, Map<String, Object> payload) {
-        try {
-            String body = RestClient.builder()
-                    .baseUrl(properties.getBaseUrl())
-                    .build()
-                    .post()
-                    .uri(path)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .header("Authorization", "Bearer " + properties.getApiKey())
-                    .body(payload)
-                    .retrieve()
-                    .body(String.class);
-            return objectMapper.readTree(body);
-        } catch (Exception exception) {
-            throw new BusinessException("调用百炼 LLM 失败: " + exception.getMessage());
-        }
-    }
 }

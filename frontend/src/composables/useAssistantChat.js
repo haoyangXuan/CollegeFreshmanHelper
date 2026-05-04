@@ -1,6 +1,6 @@
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { askAssistantStream } from '../api/assistant'
+import { streamAskAssistant } from '../api/assistant'
 
 export function useAssistantChat() {
   const form = reactive({
@@ -36,7 +36,7 @@ export function useAssistantChat() {
     }
 
     try {
-      await askAssistantStream({
+      await streamAskAssistant({
         question
       }, {
         signal: activeController.signal,

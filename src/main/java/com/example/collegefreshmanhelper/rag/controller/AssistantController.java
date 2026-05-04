@@ -1,9 +1,7 @@
 package com.example.collegefreshmanhelper.rag.controller;
 
-import com.example.collegefreshmanhelper.common.model.ApiResponse;
-import com.example.collegefreshmanhelper.rag.dto.AssistantAskRequest;
+import com.example.collegefreshmanhelper.rag.dto.AssistantStreamAskRequest;
 import com.example.collegefreshmanhelper.rag.service.RagQueryService;
-import com.example.collegefreshmanhelper.rag.vo.AssistantAnswerVO;
 import com.example.collegefreshmanhelper.rag.vo.AssistantStreamChunkVO;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -28,14 +26,12 @@ public class AssistantController {
     private final RagQueryService ragQueryService;
     private final ObjectMapper objectMapper;
 
-    @PostMapping("/ask")
-    public ApiResponse<AssistantAnswerVO> ask(@Valid @RequestBody AssistantAskRequest request) {
-        return ApiResponse.success(ragQueryService.ask(request));
-    }
-
-    @PostMapping(value = "/ask/stream", produces = "application/x-ndjson")
-    public StreamingResponseBody askStream(
-            @Valid @RequestBody AssistantAskRequest request,
+    /**
+     * 处理按块输出的流式问答请求。
+     */
+    @PostMapping(value = "/stream-ask", produces = "application/x-ndjson")
+    public StreamingResponseBody streamAsk(
+            @Valid @RequestBody AssistantStreamAskRequest request,
             HttpServletResponse response
     ) {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
@@ -44,11 +40,14 @@ public class AssistantController {
         response.setHeader("X-Accel-Buffering", "no");
         return outputStream -> {
             try (Writer writer = new OutputStreamWriter(outputStream, StandardCharsets.UTF_8)) {
-                ragQueryService.askStream(request, chunk -> writeChunk(writer, chunk));
+                ragQueryService.streamAsk(request, chunk -> writeChunk(writer, chunk));
             }
         };
     }
 
+    /**
+     * 将单个流式分块序列化为一行 NDJSON 并立即刷出给前端。
+     */
     private void writeChunk(Writer writer, AssistantStreamChunkVO chunk) {
         try {
             writer.write(objectMapper.writeValueAsString(chunk));

@@ -11,6 +11,7 @@
 
 - 后端：Spring Boot 3.4 + Java 17 + MyBatis-Plus + Sa-Token + MySQL + Redis + RabbitMQ + Flyway
 - 前端：Vite + Vue 3 + Vue Router + Element Plus + Tailwind
+- 当前已接入：百炼 LLM / Embedding、Qdrant、Markdown 渲染
 
 ### 1.2 当前主线
 
@@ -19,14 +20,33 @@
 - 论坛
 - 个人中心
 - 后台管理
+- 智能问答第一版
 
 尚未真正落地：
 
 - 内容审核
 - 论坛高价值回复提炼入知识库
-- Qdrant
-- Embedding / LLM
-- RAG 问答闭环
+- Qdrant 在线检索成为问答主召回
+- OSS 直传上传
+- 风控与防刷
+
+### 1.3 智能问答当前真实形态
+
+当前 RAG 不是纯向量检索，而是：
+
+1. 从 MySQL `knowledge_qa_trace` 读取已启用知识
+2. 在 Java 里做文本匹配和加权打分
+3. 用 Embedding 对候选知识做重排
+4. 交给百炼 LLM 输出答案
+5. 0 命中时仍由 LLM 输出谨慎回复，而不是固定兜底文案
+
+所以当前状态是：
+
+- MySQL：主知识源
+- Java 文本匹配：主召回
+- Embedding：候选重排
+- LLM：答案生成
+- Qdrant：已接入导入链路，但还不是在线检索主入口
 
 ## 2. 用户明确要求与长期偏好
 
@@ -45,6 +65,7 @@
 - 希望前后端联动，能跑通主链路
 - 文档必须跟当前代码现状一致
 - 修改代码时，优先延续现有结构，不大拆
+- 全程中文回复
 
 ### 2.3 已明确的业务规则
 
@@ -118,6 +139,18 @@
 - 后台知识库新增或状态变更后，会同步回写用户统计并重算头衔
 - `knowledge_qa_trace` 已有 `contributor_user_id`、`source_reply_id` 字段
 
+### 3.7 智能问答
+
+- 已新增 [`AssistantController.java`](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/rag/controller/AssistantController.java)
+- 已新增流式接口 `/api/assistant/stream-ask`
+- 已接入百炼 LLM / Embedding
+- 已支持 Markdown 渲染
+- 已支持 0 命中由 LLM 生成谨慎回复
+- 问答页面已拆成：
+  - [`AssistantPage.vue`](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/pages/AssistantPage.vue)
+  - [`useAssistantChat.js`](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/composables/useAssistantChat.js)
+  - `components/assistant/*`
+
 ## 4. 已明确但暂未实现的事项
 
 ### 4.1 飞轮相关
@@ -132,6 +165,11 @@
 - 文本审核未做
 - 图片审核未做
 - MQ 驱动审核链路未做
+
+### 4.3 检索相关
+
+- Qdrant 已导入数据、已接 embedding 维度适配
+- 但问答运行时仍未切到“问题 embedding -> Qdrant topK -> 回表取知识”模式
 
 ## 5. 当前后台权限规则
 
@@ -188,6 +226,24 @@
 
 用于联调无限滚动、我的点赞、热门排序和删除逻辑。
 
+### 6.4 知识导入现状
+
+- `src/main/resources/static/data/data.json` 可作为种子知识源
+- [`ImportKnowledgeJson.java`](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/scripts/ImportKnowledgeJson.java) 当前执行链路为：
+  - 先写 MySQL
+  - 再做 Embedding
+  - 再写 Qdrant
+  - 最后回写同步状态
+
+### 6.5 知识状态文案
+
+后台当前展示文案：
+
+- `1`：待同步检索库
+- `2`：已启用
+- `3`：失败
+- `4`：已下线
+
 ## 7. 当前重要文件
 
 ### 7.1 后端核心
@@ -197,7 +253,11 @@
 - [ForumReplyController.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/forum/controller/ForumReplyController.java)
 - [ForumPostServiceImpl.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/forum/service/impl/ForumPostServiceImpl.java)
 - [ForumReplyServiceImpl.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/forum/service/impl/ForumReplyServiceImpl.java)
-- [MyCenterServiceImpl.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/user/service/impl/MyCenterServiceImpl.java)
+- [KnowledgeTraceService.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/knowledge/service/KnowledgeTraceService.java)
+- [RagQueryService.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/rag/service/RagQueryService.java)
+- [AssistantController.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/rag/controller/AssistantController.java)
+- [BailianLlmService.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/rag/service/BailianLlmService.java)
+- [BailianEmbeddingService.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/rag/service/BailianEmbeddingService.java)
 - [UserTitleDisplayService.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/user/service/UserTitleDisplayService.java)
 - [UserStatsSyncServiceImpl.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/user/service/impl/UserStatsSyncServiceImpl.java)
 - [AdminContentServiceImpl.java](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/java/com/example/collegefreshmanhelper/admin/service/impl/AdminContentServiceImpl.java)
@@ -211,10 +271,10 @@
 - [ForumDetailPage.vue](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/pages/ForumDetailPage.vue)
 - [MePage.vue](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/pages/MePage.vue)
 - [AdminPage.vue](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/pages/AdminPage.vue)
-- [appShell.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/stores/appShell.js)
-- [forum.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/api/forum.js)
-- [me.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/api/me.js)
-- [admin.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/api/admin.js)
+- [AssistantPage.vue](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/pages/AssistantPage.vue)
+- [useMyCenter.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/composables/useMyCenter.js)
+- [useAdminConsole.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/composables/useAdminConsole.js)
+- [useAssistantChat.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/composables/useAssistantChat.js)
 - [titleBadge.js](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/frontend/src/utils/titleBadge.js)
 
 ## 8. 新窗口起手提示
@@ -223,7 +283,8 @@
 
 1. 先阅读 [docs/CHAT_CONTEXT.md](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/docs/CHAT_CONTEXT.md)
 2. 再阅读 [README.md](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/README.md) 和 [docs/DEVELOPMENT.md](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/docs/DEVELOPMENT.md)
-3. 当前论坛、个人中心、后台管理已存在，不要重做
+3. 当前论坛、个人中心、后台管理、智能问答第一版都已存在，不要重做
 4. 奖励申请逻辑已经删除，不要再恢复
 5. 内容审核放最后做
 6. 若做论坛飞轮，记得补 `contributor_user_id` 和 `source_reply_id`
+7. 若做问答升级，优先把 Qdrant 在线检索接入主链路

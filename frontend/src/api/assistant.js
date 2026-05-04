@@ -1,10 +1,4 @@
-import http from './http'
-
-export function askAssistant(payload) {
-  return http.post('/api/assistant/ask', payload)
-}
-
-export async function askAssistantStream(payload, options = {}) {
+export async function streamAskAssistant(payload, options = {}) {
   const headers = {
     'Content-Type': 'application/json'
   }
@@ -13,7 +7,7 @@ export async function askAssistantStream(payload, options = {}) {
     headers.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`
   }
 
-  const response = await fetch('/api/assistant/ask/stream', {
+  const response = await fetch('/api/assistant/stream-ask', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),

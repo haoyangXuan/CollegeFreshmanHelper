@@ -1,215 +1,137 @@
 package com.example.collegefreshmanhelper.rag.service.impl;
 
 import com.example.collegefreshmanhelper.admin.entity.KnowledgeQaTrace;
+import com.example.collegefreshmanhelper.common.exception.BusinessException;
 import com.example.collegefreshmanhelper.knowledge.service.KnowledgeTraceService;
 import com.example.collegefreshmanhelper.rag.config.BailianProperties;
-import com.example.collegefreshmanhelper.rag.dto.AssistantAskRequest;
+import com.example.collegefreshmanhelper.rag.config.QdrantProperties;
+import com.example.collegefreshmanhelper.rag.dto.AssistantStreamAskRequest;
 import com.example.collegefreshmanhelper.rag.service.BailianEmbeddingService;
 import com.example.collegefreshmanhelper.rag.service.BailianLlmService;
+import com.example.collegefreshmanhelper.rag.service.QdrantSearchService;
 import com.example.collegefreshmanhelper.rag.service.RagQueryService;
-import com.example.collegefreshmanhelper.rag.vo.AssistantAnswerVO;
 import com.example.collegefreshmanhelper.rag.vo.AssistantSourceVO;
 import com.example.collegefreshmanhelper.rag.vo.AssistantStreamChunkVO;
+import com.example.collegefreshmanhelper.rag.vo.QdrantHitVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
+import java.util.Map;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class RagQueryServiceImpl implements RagQueryService {
 
     private static final int MAX_MATCHED_SOURCES = 5;
-    private static final Pattern SPLIT_PATTERN = Pattern.compile("[\\s,.;:!?，。；：！？、/\\\\()（）\\[\\]【】\"'“”‘’]+");
+    private static final String NO_CONTENT_MESSAGE = "当前知识库没有相关内容，你可以前往论坛交流一下哦～";
+    private static final String SEARCH_UNAVAILABLE_MESSAGE = "当前检索不可用";
 
     private final KnowledgeTraceService knowledgeTraceService;
     private final BailianProperties bailianProperties;
+    private final QdrantProperties qdrantProperties;
     private final BailianEmbeddingService bailianEmbeddingService;
     private final BailianLlmService bailianLlmService;
+    private final QdrantSearchService qdrantSearchService;
 
+    /**
+     * 处理流式问答请求，先发元信息，再持续输出答案分块，最后发结束帧。
+     */
     @Override
-    public AssistantAnswerVO ask(AssistantAskRequest request) {
-        ResolvedAnswer resolved = resolve(request);
-
-        AssistantAnswerVO result = new AssistantAnswerVO();
-        result.setQuestion(resolved.question());
-        result.setMatchedCount(resolved.topMatches().size());
-        result.setFallback(resolved.topMatches().isEmpty());
-        result.setSources(resolved.topMatches().stream().map(item -> toSource(item.knowledge())).toList());
-        result.setAnswer(resolved.topMatches().isEmpty()
-                ? buildZeroHitAnswer(resolved.question(), resolved.category())
-                : buildAnswer(resolved.question(), resolved.category(), resolved.topMatches()));
-        return result;
-    }
-
-    @Override
-    public void askStream(AssistantAskRequest request, Consumer<AssistantStreamChunkVO> chunkConsumer) {
-        ResolvedAnswer resolved = resolve(request);
-        List<AssistantSourceVO> sources = resolved.topMatches().stream().map(item -> toSource(item.knowledge())).toList();
-
-        chunkConsumer.accept(metaChunk(resolved.question(), resolved.topMatches().size(), resolved.topMatches().isEmpty(), sources));
-
+    public void streamAsk(AssistantStreamAskRequest request, Consumer<AssistantStreamChunkVO> chunkConsumer) {
         try {
+            ResolvedAnswer resolved = resolve(request);
+            List<AssistantSourceVO> sources = resolved.topMatches().stream().map(item -> toSource(item.knowledge())).toList();
+            chunkConsumer.accept(metaChunk(resolved.question(), resolved.topMatches().size(), resolved.topMatches().isEmpty(), sources));
+
             String answer;
             if (resolved.topMatches().isEmpty()) {
-                answer = buildZeroHitAnswerStream(resolved.question(), resolved.category(), chunkConsumer);
+                answer = NO_CONTENT_MESSAGE;
+                streamText(answer, chunkConsumer);
             } else {
                 answer = buildAnswerStream(resolved.question(), resolved.category(), resolved.topMatches(), chunkConsumer);
             }
             chunkConsumer.accept(doneChunk(resolved.question(), answer, resolved.topMatches().size(), resolved.topMatches().isEmpty(), sources));
         } catch (Exception exception) {
-            chunkConsumer.accept(errorChunk(exception.getMessage()));
+            String question = normalize(request.getQuestion());
+            String message = exception instanceof BusinessException ? normalize(exception.getMessage()) : SEARCH_UNAVAILABLE_MESSAGE;
+            if (!StringUtils.hasText(message)) {
+                message = SEARCH_UNAVAILABLE_MESSAGE;
+            }
+            chunkConsumer.accept(metaChunk(question, 0, true, List.of()));
+            streamText(message, chunkConsumer);
+            chunkConsumer.accept(doneChunk(question, message, 0, true, List.of()));
         }
     }
 
-    private ResolvedAnswer resolve(AssistantAskRequest request) {
+    /**
+     * 为一次问答请求完成检索阶段，仅使用 Qdrant 在线召回。
+     */
+    private ResolvedAnswer resolve(AssistantStreamAskRequest request) {
         String question = normalize(request.getQuestion());
         String category = normalize(request.getCategory());
-        List<ScoredKnowledge> scoredKnowledge = rerankWithEmbeddingIfPossible(searchKnowledge(question, category), question);
-        List<ScoredKnowledge> topMatches = scoredKnowledge.stream()
-                .filter(item -> item.score() > 0)
+        if (!StringUtils.hasText(question)) {
+            return new ResolvedAnswer(question, category, List.of());
+        }
+        return new ResolvedAnswer(question, category, searchKnowledgeByQdrant(question).stream()
                 .limit(MAX_MATCHED_SOURCES)
+                .toList());
+    }
+
+    /**
+     * 使用“问题 embedding -> Qdrant 检索 -> knowledge_id 回表”的主链路获取候选知识。
+     */
+    private List<ScoredKnowledge> searchKnowledgeByQdrant(String question) {
+        if (!bailianEmbeddingService.isAvailable() || !qdrantSearchService.isAvailable()) {
+            throw new BusinessException(SEARCH_UNAVAILABLE_MESSAGE);
+        }
+        List<Double> vector = bailianEmbeddingService.embedQuery(question);
+        if (vector == null || vector.isEmpty()) {
+            throw new BusinessException(SEARCH_UNAVAILABLE_MESSAGE);
+        }
+
+        List<QdrantHitVO> hits;
+        try {
+            hits = qdrantSearchService.search(vector, qdrantProperties.getCollectionName(), qdrantProperties.getSearchLimit());
+        } catch (Exception exception) {
+            throw new BusinessException(NO_CONTENT_MESSAGE);
+        }
+        if (hits.isEmpty()) {
+            return List.of();
+        }
+
+        List<QdrantHitVO> filteredHits = hits.stream()
+                .filter(hit -> hit.getKnowledgeId() != null)
+                .filter(hit -> hit.getScore() != null && hit.getScore() >= qdrantProperties.getScoreThreshold())
                 .toList();
-        return new ResolvedAnswer(question, category, topMatches);
-    }
-
-    private List<ScoredKnowledge> rerankWithEmbeddingIfPossible(List<ScoredKnowledge> scoredKnowledge, String question) {
-        if (!bailianEmbeddingService.isAvailable() || scoredKnowledge.isEmpty() || !StringUtils.hasText(question)) {
-            return scoredKnowledge;
+        if (filteredHits.isEmpty()) {
+            return List.of();
         }
 
-        List<ScoredKnowledge> positive = scoredKnowledge.stream()
-                .filter(item -> item.score() > 0)
-                .limit(Math.max(1, bailianProperties.getEmbeddingCandidateLimit()))
-                .toList();
-        if (positive.isEmpty()) {
-            return scoredKnowledge;
+        List<Long> knowledgeIds = filteredHits.stream().map(QdrantHitVO::getKnowledgeId).toList();
+        Map<Long, KnowledgeQaTrace> knowledgeMap = knowledgeTraceService.getEnabledMapByIds(knowledgeIds);
+        if (knowledgeMap.isEmpty()) {
+            return List.of();
         }
 
-        List<String> texts = new ArrayList<>();
-        texts.add(question);
-        for (ScoredKnowledge item : positive) {
-            texts.add(resolveContext(item.knowledge()));
-        }
-
-        List<List<Double>> vectors = bailianEmbeddingService.embedTexts(texts);
-        if (vectors.size() != texts.size()) {
-            return scoredKnowledge;
-        }
-
-        List<Double> questionVector = vectors.get(0);
-        List<ScoredKnowledge> reranked = new ArrayList<>();
-        for (int index = 0; index < positive.size(); index++) {
-            double similarity = cosineSimilarity(questionVector, vectors.get(index + 1));
-            int enhancedScore = positive.get(index).score() + (int) Math.round(similarity * 100);
-            reranked.add(new ScoredKnowledge(positive.get(index).knowledge(), enhancedScore));
-        }
-        reranked.sort(Comparator
-                .comparingInt(ScoredKnowledge::score).reversed()
-                .thenComparing((ScoredKnowledge item) -> defaultZero(item.knowledge().getLikeCountSnapshot()), Comparator.reverseOrder()));
-        return reranked;
-    }
-
-    private List<ScoredKnowledge> searchKnowledge(String question, String category) {
-        String normalizedQuestion = simplify(question);
-        Set<String> terms = buildTerms(question);
-        return knowledgeTraceService.listEnabledKnowledge().stream()
-                .filter(item -> matchesCategory(item, category))
-                .map(item -> new ScoredKnowledge(item, score(item, normalizedQuestion, terms, category)))
-                .sorted(Comparator
-                        .comparingInt(ScoredKnowledge::score).reversed()
-                        .thenComparing((ScoredKnowledge item) -> defaultZero(item.knowledge().getLikeCountSnapshot()), Comparator.reverseOrder())
-                        .thenComparing((ScoredKnowledge item) -> item.knowledge().getCreatedAt(), Comparator.nullsLast(LocalDateTime::compareTo)).reversed())
-                .toList();
-    }
-
-    private boolean matchesCategory(KnowledgeQaTrace knowledge, String category) {
-        if (!StringUtils.hasText(category)) {
-            return true;
-        }
-        return simplify(knowledge.getCategory()).contains(simplify(category));
-    }
-
-    private int score(KnowledgeQaTrace knowledge, String normalizedQuestion, Set<String> terms, String category) {
-        String questionText = simplify(knowledge.getQuestionText());
-        String answerText = simplify(knowledge.getAnswerText());
-        String contextText = simplify(resolveContext(knowledge));
-        String categoryText = simplify(knowledge.getCategory());
-
-        int score = 0;
-        if (StringUtils.hasText(normalizedQuestion)) {
-          if (questionText.contains(normalizedQuestion)) {
-              score += 140;
-          }
-          if (answerText.contains(normalizedQuestion) || contextText.contains(normalizedQuestion)) {
-              score += 100;
-          }
-        }
-
-        for (String term : terms) {
-            if (!StringUtils.hasText(term)) {
+        List<ScoredKnowledge> matches = new ArrayList<>();
+        for (QdrantHitVO hit : filteredHits) {
+            KnowledgeQaTrace knowledge = knowledgeMap.get(hit.getKnowledgeId());
+            if (knowledge == null) {
                 continue;
             }
-            if (questionText.contains(term)) {
-                score += 18;
-            }
-            if (answerText.contains(term) || contextText.contains(term)) {
-                score += 10;
-            }
-            if (categoryText.contains(term)) {
-                score += 8;
-            }
+            matches.add(new ScoredKnowledge(knowledge, normalizeScore(hit.getScore())));
         }
-
-        if (StringUtils.hasText(category) && categoryText.contains(simplify(category))) {
-            score += 25;
-        }
-        score += Math.min(defaultZero(knowledge.getLikeCountSnapshot()), 20);
-        score += Math.min(defaultZero(knowledge.getRewardPoints()), 10);
-        return score;
+        return matches;
     }
 
-    private Set<String> buildTerms(String question) {
-        Set<String> terms = new LinkedHashSet<>();
-        String normalized = normalize(question);
-        if (!StringUtils.hasText(normalized)) {
-            return terms;
-        }
-        for (String part : SPLIT_PATTERN.split(normalized)) {
-            String token = simplify(part);
-            if (token.length() >= 2) {
-                terms.add(token);
-            }
-        }
-        String compact = simplify(normalized);
-        if (compact.length() >= 2) {
-            int maxWindow = Math.min(4, compact.length());
-            for (int size = maxWindow; size >= 2; size--) {
-                for (int index = 0; index + size <= compact.length(); index++) {
-                    terms.add(compact.substring(index, index + size));
-                    if (terms.size() >= 12) {
-                        return terms;
-                    }
-                }
-            }
-        }
-        return terms;
-    }
-
-    private String buildAnswer(String question, String category, List<ScoredKnowledge> matches) {
-        String llmAnswer = buildAnswerByLlmIfPossible(question, matches);
-        if (StringUtils.hasText(llmAnswer)) {
-            return llmAnswer;
-        }
+    /**
+     * 在流式链路降级时，本地拼接一个完整答案再按块输出。
+     */
+    private String buildLocalFallbackAnswer(List<ScoredKnowledge> matches) {
         List<String> lines = new ArrayList<>();
         lines.add("根据当前知识库，先给你一个可直接参考的回答：");
         lines.add("");
@@ -233,6 +155,9 @@ public class RagQueryServiceImpl implements RagQueryService {
         return String.join("\n", lines);
     }
 
+    /**
+     * 在有知识命中的场景下生成流式答案，优先使用 LLM 流式输出。
+     */
     private String buildAnswerStream(String question, String category, List<ScoredKnowledge> matches, Consumer<AssistantStreamChunkVO> chunkConsumer) {
         if (bailianLlmService.isAvailable()) {
             try {
@@ -252,63 +177,13 @@ public class RagQueryServiceImpl implements RagQueryService {
                 // 流式 LLM 失败时降级到本地拼接答案，避免前端一直无内容。
             }
         }
-        String fallbackAnswer = buildAnswer(question, category, matches);
+        String fallbackAnswer = buildLocalFallbackAnswer(matches);
         streamText(fallbackAnswer, chunkConsumer);
         return fallbackAnswer;
     }
-
-    private String buildZeroHitAnswer(String question, String category) {
-        if (bailianLlmService.isAvailable()) {
-            try {
-                String llmAnswer = bailianLlmService.answerWithoutSources(question);
-                if (StringUtils.hasText(llmAnswer)) {
-                    return llmAnswer;
-                }
-            } catch (Exception ignored) {
-                // 大模型失败时回落到固定兜底文案。
-            }
-        }
-        return buildFallbackAnswer(category);
-    }
-
-    private String buildZeroHitAnswerStream(String question, String category, Consumer<AssistantStreamChunkVO> chunkConsumer) {
-        if (bailianLlmService.isAvailable()) {
-            try {
-                String streamed = bailianLlmService.streamAnswerWithoutSources(question, chunk -> {
-                    if (StringUtils.hasText(chunk)) {
-                        chunkConsumer.accept(deltaChunk(chunk));
-                    }
-                });
-                if (StringUtils.hasText(streamed)) {
-                    return streamed;
-                }
-            } catch (Exception ignored) {
-                // 大模型失败时回落到固定兜底文案。
-            }
-        }
-        String fallbackAnswer = buildFallbackAnswer(category);
-        streamText(fallbackAnswer, chunkConsumer);
-        return fallbackAnswer;
-    }
-
-    private String buildAnswerByLlmIfPossible(String question, List<ScoredKnowledge> matches) {
-        if (!bailianLlmService.isAvailable() || matches == null || matches.isEmpty()) {
-            return null;
-        }
-        List<String> sources = matches.stream()
-                .limit(Math.max(1, bailianProperties.getLlmSourceLimit()))
-                .map(item -> formatSourceForLlm(item.knowledge()))
-                .toList();
-        return bailianLlmService.answerFromSources(question, sources);
-    }
-
-    private String buildFallbackAnswer(String category) {
-        if (StringUtils.hasText(category)) {
-            return "我暂时没有在当前知识库里找到足够明确的「" + category + "」相关答案。你可以换一种问法继续提问，或者去论坛发帖补充更具体的场景。";
-        }
-        return "我暂时没有在当前知识库里找到足够明确的答案。你可以换一种更具体的问法继续提问，或者去论坛发帖咨询学长学姐。";
-    }
-
+    /**
+     * 将一段完整文本按固定长度切成多个 delta 分块输出。
+     */
     private void streamText(String text, Consumer<AssistantStreamChunkVO> chunkConsumer) {
         if (!StringUtils.hasText(text)) {
             return;
@@ -320,6 +195,9 @@ public class RagQueryServiceImpl implements RagQueryService {
         }
     }
 
+    /**
+     * 构造流式开始时的元信息分块。
+     */
     private AssistantStreamChunkVO metaChunk(String question, int matchedCount, boolean fallback, List<AssistantSourceVO> sources) {
         AssistantStreamChunkVO chunk = new AssistantStreamChunkVO();
         chunk.setType("meta");
@@ -330,6 +208,9 @@ public class RagQueryServiceImpl implements RagQueryService {
         return chunk;
     }
 
+    /**
+     * 构造携带正文增量内容的流式分块。
+     */
     private AssistantStreamChunkVO deltaChunk(String content) {
         AssistantStreamChunkVO chunk = new AssistantStreamChunkVO();
         chunk.setType("delta");
@@ -337,6 +218,9 @@ public class RagQueryServiceImpl implements RagQueryService {
         return chunk;
     }
 
+    /**
+     * 构造流式结束时的总结分块。
+     */
     private AssistantStreamChunkVO doneChunk(String question, String answer, int matchedCount, boolean fallback, List<AssistantSourceVO> sources) {
         AssistantStreamChunkVO chunk = new AssistantStreamChunkVO();
         chunk.setType("done");
@@ -348,13 +232,9 @@ public class RagQueryServiceImpl implements RagQueryService {
         return chunk;
     }
 
-    private AssistantStreamChunkVO errorChunk(String message) {
-        AssistantStreamChunkVO chunk = new AssistantStreamChunkVO();
-        chunk.setType("error");
-        chunk.setMessage(message);
-        return chunk;
-    }
-
+    /**
+     * 将知识实体转换成前端展示用的来源对象。
+     */
     private AssistantSourceVO toSource(KnowledgeQaTrace knowledge) {
         AssistantSourceVO source = new AssistantSourceVO();
         source.setKnowledgeId(knowledge.getId());
@@ -368,6 +248,9 @@ public class RagQueryServiceImpl implements RagQueryService {
         return source;
     }
 
+    /**
+     * 根据知识条目的来源字段生成用户可读的来源标签。
+     */
     private String resolveSourceLabel(KnowledgeQaTrace knowledge) {
         if (knowledge.getSourceReplyId() != null) {
             return "来源于论坛回复";
@@ -381,13 +264,9 @@ public class RagQueryServiceImpl implements RagQueryService {
         return "知识库条目";
     }
 
-    private String resolveContext(KnowledgeQaTrace knowledge) {
-        if (StringUtils.hasText(knowledge.getContextText())) {
-            return knowledge.getContextText();
-        }
-        return "Q: " + normalize(knowledge.getQuestionText()) + "\nA: " + normalize(knowledge.getAnswerText());
-    }
-
+    /**
+     * 将知识条目压缩成适合发给 LLM 的来源片段描述。
+     */
     private String formatSourceForLlm(KnowledgeQaTrace knowledge) {
         StringBuilder builder = new StringBuilder();
         if (StringUtils.hasText(knowledge.getCategory())) {
@@ -398,40 +277,28 @@ public class RagQueryServiceImpl implements RagQueryService {
         return builder.toString();
     }
 
+    /**
+     * 统一压缩连续空白，便于前端展示与来源摘要。
+     */
     private String compact(String text) {
         return normalize(text).replaceAll("\\s+", " ");
     }
 
+    /**
+     * 统一做空值与首尾空白处理。
+     */
     private String normalize(String text) {
         return StringUtils.hasText(text) ? text.trim() : "";
     }
 
-    private String simplify(String text) {
-        return normalize(text).toLowerCase(Locale.ROOT).replaceAll("\\s+", "");
-    }
-
-    private int defaultZero(Integer value) {
-        return value == null ? 0 : value;
-    }
-
-    private double cosineSimilarity(List<Double> left, List<Double> right) {
-        if (left == null || right == null || left.isEmpty() || right.isEmpty() || left.size() != right.size()) {
-            return 0D;
+    /**
+     * 将 Qdrant 返回的浮点相似度放大成整数分，便于复用现有排序结构。
+     */
+    private int normalizeScore(Double score) {
+        if (score == null) {
+            return 0;
         }
-        double dot = 0D;
-        double leftNorm = 0D;
-        double rightNorm = 0D;
-        for (int index = 0; index < left.size(); index++) {
-            double leftValue = left.get(index);
-            double rightValue = right.get(index);
-            dot += leftValue * rightValue;
-            leftNorm += leftValue * leftValue;
-            rightNorm += rightValue * rightValue;
-        }
-        if (leftNorm <= 0D || rightNorm <= 0D) {
-            return 0D;
-        }
-        return dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm));
+        return (int) Math.round(score * 1000);
     }
 
     private record ScoredKnowledge(KnowledgeQaTrace knowledge, int score) {

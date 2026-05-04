@@ -40,3 +40,10 @@ rag:
     api-key: ${BAILIAN_API_KEY:}
     llm-model: ${BAILIAN_LLM_MODEL:qwen-plus}
     embedding-model: ${BAILIAN_EMBEDDING_MODEL:text-embedding-v4}
+  qdrant:
+    enabled: ${QDRANT_ENABLED:true}
+    base-url: ${QDRANT_BASE_URL:http://127.0.0.1:6333}
+    api-key: ${QDRANT_API_KEY:}
+    collection-name: ${QDRANT_COLLECTION_NAME:freshman_qa}
+    search-limit: ${QDRANT_SEARCH_LIMIT:8}
+    score-threshold: ${QDRANT_SCORE_THRESHOLD:0.55}

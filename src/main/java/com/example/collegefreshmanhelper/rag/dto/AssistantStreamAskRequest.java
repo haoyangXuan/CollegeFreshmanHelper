@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 @Data
-public class AssistantAskRequest {
+public class AssistantStreamAskRequest {
 
     @NotBlank(message = "请输入问题")
     @Size(max = 200, message = "问题长度不能超过 200 个字符")

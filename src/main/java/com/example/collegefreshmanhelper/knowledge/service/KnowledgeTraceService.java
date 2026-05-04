@@ -6,12 +6,15 @@ import com.example.collegefreshmanhelper.admin.vo.AdminKnowledgeVO;
 import com.example.collegefreshmanhelper.common.model.PageResult;
 
 import java.util.List;
+import java.util.Map;
 
 public interface KnowledgeTraceService {
 
     KnowledgeQaTrace getById(Long knowledgeId);
 
     List<KnowledgeQaTrace> listEnabledKnowledge();
+
+    Map<Long, KnowledgeQaTrace> getEnabledMapByIds(List<Long> knowledgeIds);
 
     PageResult<AdminKnowledgeVO> pageKnowledge(long pageNum, long pageSize, String keyword, Integer status, String category);
 
