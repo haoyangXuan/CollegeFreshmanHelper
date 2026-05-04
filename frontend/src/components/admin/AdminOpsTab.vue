@@ -49,7 +49,7 @@
           <div class="flex flex-wrap gap-3 rounded-[24px] border border-slate-100 bg-white/80 p-4">
             <el-input v-model="knowledgeFilters.keyword" class="max-w-sm" clearable placeholder="搜索问题/答案" @keyup.enter="$emit('reload-knowledge')" />
             <el-select v-model="knowledgeFilters.status" clearable placeholder="状态" class="!w-36">
-              <el-option label="待向量化" :value="1" />
+              <el-option label="待同步检索库" :value="1" />
               <el-option label="已启用" :value="2" />
               <el-option label="已下线" :value="4" />
             </el-select>
@@ -68,7 +68,7 @@
               </div>
               <div class="mt-3 flex flex-wrap gap-2">
                 <el-button v-if="item.status !== 2" size="small" class="!border-brand/15 !text-brand" @click="$emit('change-knowledge-status', item, 2)">设为启用</el-button>
-                <el-button v-if="item.status !== 1" size="small" class="!border-brand/15 !text-brand" @click="$emit('change-knowledge-status', item, 1)">设为待向量化</el-button>
+                <el-button v-if="item.status !== 1" size="small" class="!border-brand/15 !text-brand" @click="$emit('change-knowledge-status', item, 1)">重新同步检索库</el-button>
                 <el-button v-if="item.status !== 4" size="small" class="!border-rose-200 !text-rose-600" @click="$emit('change-knowledge-status', item, 4)">下线</el-button>
               </div>
             </div>

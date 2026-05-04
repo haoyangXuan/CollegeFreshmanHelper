@@ -153,7 +153,7 @@ public class BailianLlmServiceImpl implements BailianLlmService {
         payload.put("messages", List.of(
                 Map.of(
                         "role", "system",
-                        "content", "你是河北工程大学新生入学帮助助手。请依据提供的知识片段回答，不要编造未出现的事实。若知识不足，请一定说明知识不足。语气可爱一些。"
+                        "content", "你是河北工程大学新生入学帮助助手。请依据提供的知识片段回答，不要编造未出现的事实。若知识不足，请一定明确加黑说明知识不足，且不要输出太多你自己查找到的内容。语气不要太严肃。"
                 ),
                 Map.of(
                         "role", "user",

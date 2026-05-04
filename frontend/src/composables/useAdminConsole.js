@@ -79,7 +79,7 @@ export function useAdminConsole(appShell) {
   }
 
   function knowledgeStatusLabel(status) {
-    if (status === 1) return '待向量化'
+    if (status === 1) return '待同步检索库'
     if (status === 2) return '已启用'
     if (status === 4) return '已下线'
     return '其他状态'
