@@ -94,7 +94,7 @@ public class KnowledgeTraceServiceImpl implements KnowledgeTraceService {
         trace.setAnswerText(request.getAnswerText().trim());
         trace.setCategory(normalize(request.getCategory()));
         trace.setCollectionName(StringUtils.hasText(request.getCollectionName()) ? request.getCollectionName().trim() : "freshman_qa");
-        trace.setQdrantPointId("manual_" + UUID.randomUUID().toString().replace("-", ""));
+        trace.setQdrantPointId(UUID.randomUUID().toString());
         trace.setVectorDimension(1536);
         trace.setEmbeddingModel(StringUtils.hasText(request.getEmbeddingModel()) ? request.getEmbeddingModel().trim() : "text-embedding-v2");
         trace.setLlmModel(StringUtils.hasText(request.getLlmModel()) ? request.getLlmModel().trim() : "qwen-plus");

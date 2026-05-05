@@ -72,6 +72,30 @@ export function updateKnowledgeStatus(knowledgeId, payload) {
   return http.post(`/api/admin/knowledge/${knowledgeId}/status`, payload)
 }
 
+export function fetchKnowledgeCandidates(params) {
+  return http.get('/api/admin/knowledge/candidates/page', { params })
+}
+
+export function scanKnowledgeCandidates() {
+  return http.post('/api/admin/knowledge/candidates/scan')
+}
+
+export function generateKnowledgeCandidateDraft(candidateId) {
+  return http.post(`/api/admin/knowledge/candidates/${candidateId}/generate-draft`)
+}
+
+export function saveKnowledgeCandidateDraft(candidateId, payload) {
+  return http.put(`/api/admin/knowledge/candidates/${candidateId}/draft`, payload)
+}
+
+export function approveKnowledgeCandidate(candidateId) {
+  return http.post(`/api/admin/knowledge/candidates/${candidateId}/approve`)
+}
+
+export function rejectKnowledgeCandidate(candidateId, payload) {
+  return http.post(`/api/admin/knowledge/candidates/${candidateId}/reject`, payload)
+}
+
 export function fetchAdminLogs(params) {
   return http.get('/api/admin/logs/page', { params })
 }

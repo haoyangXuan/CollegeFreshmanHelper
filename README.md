@@ -1,17 +1,21 @@
 # 高校新生入学服务与交流平台
 
-面向高校新生的入学服务、论坛交流与智能问答项目。当前主线已经落地为：
+面向高校新生的校园论坛、个人中心、后台治理、知识库与智能问答项目。
+
+当前主线已经落地为：
 
 - 论坛
 - 个人中心
 - 后台管理
 - 智能问答第一版
+- 知识审核台第一版
+- 头衔系统第一版
 
 仍在后续迭代中的部分主要是：
 
 - 内容审核
 - 论坛飞轮入知识库
-- Qdrant 在线检索接入主问答链路
+- 检索效果优化
 - OSS 上传
 - 更严格的风控与防刷
 
@@ -20,9 +24,10 @@
 ### 已完成
 
 - 注册、登录、退出、当前用户信息
-- 登录 / 注册前端基础校验与字段级提示
-- 注册补充 `confirmPassword`、`role`、`admissionYear`
+- 登录 / 注册前端基础校验与规则提示
 - 前端“用户名”文案统一改成“账号”
+- 注册补充 `confirmPassword`、`role`、`admissionYear`
+- 注册默认入学年份 `2026`
 - 导航校徽替换为 `resources/pictures/xiaohui.png`
 - 论坛发帖、帖子详情、双层展示回复、点赞、浏览数、热门排序、分类筛选
 - 回复“多层语义、双层展示”模型
@@ -33,10 +38,12 @@
 - 头衔系统统一到 `sys_title + sys_user_title`
 - 自动授予 / 自动佩戴头衔
 - 后台按账号人工授予 / 撤销头衔
-- 后台管理员账号、帖子、评论、用户、知识库、操作日志治理
+- 后台管理员账号、帖子、评论、用户、问题审核、知识库、头衔、操作日志治理
+- 后台多页签自定义分页
 - 知识库种子数据导入脚本
 - 智能问答第一版
 - 百炼 LLM / Embedding 接入
+- Qdrant 在线检索接入主问答链路
 - 智能问答流式输出
 - 智能问答 Markdown 渲染
 
@@ -46,7 +53,6 @@
 - 图片审核
 - RabbitMQ 驱动审核链路
 - 论坛高价值回复自动提炼入知识库
-- Qdrant 在线检索接入问答主链路
 - OSS 直传上传
 - 更完整的匿名防刷与风控
 
@@ -91,7 +97,7 @@ CollegeFreshmanHelper/
 │  ├─ common/       通用响应、异常、配置、分页
 │  ├─ forum/        帖子、回复、点赞、浏览
 │  ├─ knowledge/    知识条目业务层
-│  ├─ rag/          智能问答、百炼接入、问答编排
+│  ├─ rag/          智能问答、百炼接入、检索编排
 │  ├─ user/         个人中心、资料、统计、头衔显示
 │  └─ workflow/     论坛飞轮预留入口
 ├─ src/main/resources/db/migration/
@@ -155,14 +161,36 @@ CollegeFreshmanHelper/
 
 ### 4.4 后台管理
 
-- 管理员账号管理
+当前后台一级 tab：
+
+- 管理员账号
 - 帖子管理
 - 评论管理
 - 用户治理
-- 运营台
-- 知识库管理
-- 头衔管理
-- 操作日志查询
+- 问题审核
+- 头衔发放
+- 知识库运营
+- 操作日志
+
+当前后台已完成统一自定义分页的页面：
+
+- 问题审核
+- 知识库运营
+- 帖子管理
+- 评论管理
+- 用户治理
+- 头衔发放
+- 操作日志
+
+分页规则：
+
+- 不使用 `el-pagination`
+- 使用自定义分页按钮
+- 支持每页 `5 / 10 / 20 / 50`
+- 底部统一展示：
+  - 上一页
+  - 数字页码
+  - 下一页
 
 ### 4.5 智能问答第一版
 
@@ -171,28 +199,26 @@ CollegeFreshmanHelper/
 - 支持 LLM 返回 Markdown 格式的前端渲染
 - 0 命中时不再直接输出固定兜底文案，而是优先由大模型给出谨慎回答
 
-说明：
-
-- 当前问答链路已经可用
-- 但检索主干仍不是 Qdrant 在线向量召回
-
 ## 5. 当前 RAG 实际形态
 
-当前不是“纯向量检索 RAG”，而是：
+当前在线问答主链路已经切到 Qdrant 在线检索。
 
-1. 从 MySQL `knowledge_qa_trace` 读取已启用知识
-2. 在 Java 中做文本匹配和加权打分
-3. 如果 Embedding 可用，对候选知识做一次相似度重排
-4. 将前几条候选知识交给百炼 LLM 组织回答
-5. 如果 0 命中，则让 LLM 基于“知识未命中”的前提输出谨慎回复
+整体流程：
 
-当前状态可以概括为：
+1. 接收用户问题
+2. 通过 Embedding 生成查询向量
+3. 直接到 Qdrant 做在线向量检索
+4. 将召回到的知识片段交给百炼 LLM 组织答案
+5. 以流式方式返回前端
 
-- MySQL：主知识源
-- Java 文本匹配：主召回
-- Embedding：候选重排
-- LLM：答案组织与 0 命中自然回复
-- Qdrant：已接入导入链路，但未成为在线检索主入口
+当前链路约束：
+
+- 已删除一次性问答接口
+- 只保留流式问答
+- 不允许再降级回 Java 本地手工文本加权检索
+- Qdrant 检索失败时，直接返回“未检索到内容”
+- Qdrant 不可用时，直接返回“当前检索不可用”
+- 命中为 0 时，不再固定走旧兜底文案，而是允许大模型继续回答
 
 ## 6. 核心设计约束
 
@@ -237,7 +263,6 @@ CollegeFreshmanHelper/
 
 - `1`：待同步检索库
 - `2`：已启用
-- `3`：失败
 - `4`：已下线
 
 其中“待同步检索库”表示：
@@ -257,9 +282,33 @@ CollegeFreshmanHelper/
 - `校园百晓生`：紫色
 - `官方认证学长`：金色
 
-## 8. 数据库与迁移
+## 8. 当前知识飞轮状态
 
-### 8.1 迁移版本
+当前已完成第一版：
+
+- 扫描论坛候选
+- 候选问题审核
+- AI 整理知识草稿
+- 保存草稿
+- 通过入库
+- 驳回候选
+
+当前审核规则：
+
+- “生成草稿”文案已改为“AI整理为知识草稿”
+- AI 整理不覆盖答案
+- 答案默认始终保留原始内容
+- AI 只整理问题、分类、补充说明
+- “上下文”字段已改为“补充说明”
+
+后续需要继续补：
+
+- 论坛回复提炼入知识库时自动写 `contributor_user_id`
+- 如果来源是回复，再写 `source_reply_id`
+
+## 9. 数据库与迁移
+
+### 9.1 迁移版本
 
 - [V1__init_schema.sql](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/resources/db/migration/V1__init_schema.sql)
 - [V2__seed_superadmin_login.sql](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/resources/db/migration/V2__seed_superadmin_login.sql)
@@ -267,7 +316,7 @@ CollegeFreshmanHelper/
 - [V4__add_forum_like_record.sql](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/resources/db/migration/V4__add_forum_like_record.sql)
 - [V5__enforce_single_user_title.sql](/Users/xuan/IdeaProjects/CollegeFreshmanHelper/src/main/resources/db/migration/V5__enforce_single_user_title.sql)
 
-### 8.2 核心表
+### 9.2 核心表
 
 - `sys_user`
 - `user_stats`
@@ -278,65 +327,3 @@ CollegeFreshmanHelper/
 - `forum_reply`
 - `forum_like_record`
 - `knowledge_qa_trace`
-- `admin_operation_log`
-
-### 8.3 已知说明
-
-- `knowledge_qa_trace` 已预留 `contributor_user_id`、`source_reply_id`
-- 论坛飞轮真正接入后，需要在“回复提炼进知识库”时补齐这两个字段
-- 当前本地库已经造过较多论坛测试数据，便于联调无限滚动和互动数据
-- 本地还提供了 `data.json` 种子知识导入脚本
-
-### 8.4 默认超级管理员
-
-- 账号：`superadmin`
-- 密码：`Admin@123456`
-
-上线前必须修改默认密码。
-
-## 9. 本地联调
-
-### 后端启动
-
-```bash
-mvn spring-boot:run
-```
-
-### 前端启动
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-### 编译检查
-
-```bash
-mvn -q -DskipTests compile
-cd frontend && npm run build
-```
-
-### 知识导入脚本
-
-```bash
-mvn -q -DskipTests dependency:build-classpath -Dmdep.outputFile=/tmp/cfh_cp.txt
-bash -lc 'CP="target/classes:$(cat /tmp/cfh_cp.txt)"; javac -cp "$CP" scripts/ImportKnowledgeJson.java && java -cp "$CP:scripts" ImportKnowledgeJson'
-```
-
-说明：
-
-- 当前脚本会按 `MySQL -> Embedding -> Qdrant -> 回写状态` 执行
-
-## 10. 当前推荐下一步
-
-1. 将 Qdrant 在线检索接入问答主链路
-2. 实现论坛回复提炼入知识库飞轮
-3. 在飞轮里补 `contributor_user_id` 与 `source_reply_id`
-4. 接入内容审核
-5. 补 OSS 上传与风控
-
-## 11. 特别说明
-
-- 奖励申请整条业务线已经删除，不要再恢复
-- 内容审核明确放到最后做

@@ -52,9 +52,12 @@
                 :total="postTotal"
                 :filters="postFilters"
                 :posts="adminPosts"
+                :pagination="postPagination"
                 :format-time="formatTime"
                 :post-status-label="postStatusLabel"
-                @reload="loadAdminPosts"
+                @reload="reloadAdminPostsFirstPage"
+                @change-page="handlePostPageChange"
+                @change-page-size="handlePostPageSizeChange"
                 @view-post="goToPost"
                 @toggle-visibility="togglePostVisibility"
                 @delete-post="confirmDeletePost"
@@ -66,9 +69,12 @@
                 :total="replyTotal"
                 :filters="replyFilters"
                 :replies="adminReplies"
+                :pagination="replyPagination"
                 :format-time="formatTime"
                 :post-status-label="postStatusLabel"
-                @reload="loadAdminReplies"
+                @reload="reloadAdminRepliesFirstPage"
+                @change-page="handleReplyPageChange"
+                @change-page-size="handleReplyPageSizeChange"
                 @view-post="goToPost"
                 @toggle-visibility="toggleReplyVisibility"
                 @delete-reply="confirmDeleteReply"
@@ -80,33 +86,82 @@
                 :total="userTotal"
                 :filters="userFilters"
                 :users="siteUsers"
+                :pagination="userPagination"
                 :role-label="roleLabel"
                 :can-ban-user="canBanUser"
-                @reload="loadUserList"
+                @reload="reloadUserListFirstPage"
+                @change-page="handleUserPageChange"
+                @change-page-size="handleUserPageSizeChange"
                 @ban-user="openBanPrompt"
                 @unban-user="handleUnbanUser"
               />
             </el-tab-pane>
 
-            <el-tab-pane label="运营台" name="ops">
-              <AdminOpsTab
+            <el-tab-pane label="问题审核" name="knowledge-review">
+              <AdminKnowledgeReviewTab
+                :total="knowledgeCandidateTotal"
+                :filters="knowledgeCandidateFilters"
+                :candidates="knowledgeCandidates"
+                :pagination="knowledgeCandidatePagination"
+                :loading-generate-draft="loading.generateKnowledgeDraft"
+                :format-time="formatTime"
+                :status-label="knowledgeCandidateStatusLabel"
+                :source-label="knowledgeCandidateSourceLabel"
+                @reload="reloadKnowledgeCandidateFirstPage"
+                @change-page="handleKnowledgeCandidatePageChange"
+                @change-page-size="handleKnowledgeCandidatePageSizeChange"
+                @scan-candidates="handleScanKnowledgeCandidates"
+                @generate-draft="handleGenerateKnowledgeDraft"
+                @save-draft="handleSaveKnowledgeDraft"
+                @approve-candidate="handleApproveKnowledgeCandidate"
+                @reject-candidate="handleRejectKnowledgeCandidate"
+              />
+            </el-tab-pane>
+
+            <el-tab-pane label="头衔发放" name="titles">
+              <AdminTitlesTab
                 :grant-title-form="grantTitleForm"
                 :title-options="titleOptions"
                 :granted-titles="grantedTitles"
+                :total="titleGrantTotal"
+                :pagination="titlePagination"
+                :format-time="formatTime"
+                @grant-title="submitGrantTitle"
+                @reload="reloadGrantedTitlesFirstPage"
+                @change-page="handleTitlePageChange"
+                @change-page-size="handleTitlePageSizeChange"
+                @revoke-title="revokeGrantedTitle"
+              />
+            </el-tab-pane>
+
+            <el-tab-pane label="知识库运营" name="knowledge-ops">
+              <AdminKnowledgeOpsTab
                 :knowledge-form="knowledgeForm"
                 :knowledge-filters="knowledgeFilters"
                 :knowledge-list="knowledgeList"
-                :log-filters="logFilters"
-                :admin-logs="adminLogs"
+                :total="knowledgeTotal"
+                :pagination="knowledgePagination"
                 :format-time="formatTime"
                 :knowledge-status-label="knowledgeStatusLabel"
-                :target-type-label="targetTypeLabel"
-                @grant-title="submitGrantTitle"
-                @revoke-title="revokeGrantedTitle"
                 @create-knowledge="submitKnowledge"
-                @reload-knowledge="loadKnowledgeList"
+                @reload-knowledge="reloadKnowledgeFirstPage"
                 @change-knowledge-status="changeKnowledgeStatus"
-                @reload-logs="loadAdminLogs"
+                @change-page="handleKnowledgePageChange"
+                @change-page-size="handleKnowledgePageSizeChange"
+              />
+            </el-tab-pane>
+
+            <el-tab-pane label="操作日志" name="logs">
+              <AdminLogsTab
+                :log-filters="logFilters"
+                :admin-logs="adminLogs"
+                :total="adminLogTotal"
+                :pagination="logPagination"
+                :format-time="formatTime"
+                :target-type-label="targetTypeLabel"
+                @reload-logs="reloadAdminLogsFirstPage"
+                @change-page="handleLogPageChange"
+                @change-page-size="handleLogPageSizeChange"
               />
             </el-tab-pane>
           </el-tabs>
@@ -119,9 +174,12 @@
 <script setup>
 import { onMounted } from 'vue'
 import AdminAccountsTab from '../components/admin/AdminAccountsTab.vue'
-import AdminOpsTab from '../components/admin/AdminOpsTab.vue'
+import AdminKnowledgeOpsTab from '../components/admin/AdminKnowledgeOpsTab.vue'
+import AdminKnowledgeReviewTab from '../components/admin/AdminKnowledgeReviewTab.vue'
+import AdminLogsTab from '../components/admin/AdminLogsTab.vue'
 import AdminPostsTab from '../components/admin/AdminPostsTab.vue'
 import AdminRepliesTab from '../components/admin/AdminRepliesTab.vue'
+import AdminTitlesTab from '../components/admin/AdminTitlesTab.vue'
 import AdminUsersTab from '../components/admin/AdminUsersTab.vue'
 import { useAdminConsole } from '../composables/useAdminConsole'
 import MainLayout from '../layouts/MainLayout.vue'
@@ -138,25 +196,40 @@ const {
   titleOptions,
   grantedTitles,
   knowledgeList,
+  knowledgeCandidates,
   adminLogs,
   postTotal,
   replyTotal,
   userTotal,
+  knowledgeCandidateTotal,
+  knowledgeTotal,
+  titleGrantTotal,
+  adminLogTotal,
   adminFilters,
   postFilters,
   replyFilters,
   userFilters,
   knowledgeFilters,
+  knowledgeCandidateFilters,
   logFilters,
   adminCreateForm,
   grantTitleForm,
   knowledgeForm,
+  postPagination,
+  replyPagination,
+  userPagination,
+  titlePagination,
+  logPagination,
+  knowledgePagination,
+  knowledgeCandidatePagination,
   isAdmin,
   isSuperAdmin,
   adminRoleLabel,
   roleLabel,
   postStatusLabel,
   knowledgeStatusLabel,
+  knowledgeCandidateStatusLabel,
+  knowledgeCandidateSourceLabel,
   formatTime,
   targetTypeLabel,
   canBanUser,
@@ -166,6 +239,7 @@ const {
   loadAdminReplies,
   loadUserList,
   loadKnowledgeList,
+  loadKnowledgeCandidates,
   loadAdminLogs,
   reloadCurrentTab,
   submitCreateAdmin,
@@ -179,7 +253,33 @@ const {
   submitGrantTitle,
   revokeGrantedTitle,
   submitKnowledge,
-  changeKnowledgeStatus
+  changeKnowledgeStatus,
+  handlePostPageChange,
+  handlePostPageSizeChange,
+  reloadAdminPostsFirstPage,
+  handleReplyPageChange,
+  handleReplyPageSizeChange,
+  reloadAdminRepliesFirstPage,
+  handleUserPageChange,
+  handleUserPageSizeChange,
+  reloadUserListFirstPage,
+  handleTitlePageChange,
+  handleTitlePageSizeChange,
+  reloadGrantedTitlesFirstPage,
+  handleLogPageChange,
+  handleLogPageSizeChange,
+  reloadAdminLogsFirstPage,
+  handleKnowledgePageChange,
+  handleKnowledgePageSizeChange,
+  reloadKnowledgeFirstPage,
+  handleKnowledgeCandidatePageChange,
+  handleKnowledgeCandidatePageSizeChange,
+  reloadKnowledgeCandidateFirstPage,
+  handleScanKnowledgeCandidates,
+  handleGenerateKnowledgeDraft,
+  handleSaveKnowledgeDraft,
+  handleApproveKnowledgeCandidate,
+  handleRejectKnowledgeCandidate
 } = useAdminConsole({ currentUser })
 
 onMounted(async () => {

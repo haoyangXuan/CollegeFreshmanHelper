@@ -3,6 +3,7 @@ package com.example.collegefreshmanhelper.rag.service.impl;
 import com.example.collegefreshmanhelper.common.exception.BusinessException;
 import com.example.collegefreshmanhelper.rag.config.BailianProperties;
 import com.example.collegefreshmanhelper.rag.service.BailianLlmService;
+import com.example.collegefreshmanhelper.rag.vo.KnowledgeDraftVO;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -117,6 +118,49 @@ public class BailianLlmServiceImpl implements BailianLlmService {
     }
 
     /**
+     * 使用百炼将论坛内容提炼成结构化知识草稿。
+     */
+    @Override
+    public KnowledgeDraftVO generateKnowledgeDraft(String sourceTypeLabel, String title, String content) {
+        if (!isAvailable() || !StringUtils.hasText(content)) {
+            return null;
+        }
+        Map<String, Object> payload = buildKnowledgeDraftPayload(sourceTypeLabel, title, content);
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(properties.getBaseUrl() + "/chat/completions"))
+                    .timeout(Duration.ofSeconds(90))
+                    .header("Content-Type", MediaType.APPLICATION_JSON_VALUE)
+                    .header("Authorization", "Bearer " + properties.getApiKey())
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            objectMapper.writeValueAsString(payload),
+                            StandardCharsets.UTF_8
+                    ))
+                    .build();
+            HttpResponse<String> response = HTTP_CLIENT.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new BusinessException("调用百炼 LLM 失败: HTTP " + response.statusCode() + " " + response.body());
+            }
+            JsonNode root = objectMapper.readTree(response.body());
+            String contentText = extractMessageContent(root);
+            if (!StringUtils.hasText(contentText)) {
+                return null;
+            }
+            JsonNode draftNode = objectMapper.readTree(contentText);
+            KnowledgeDraftVO draft = new KnowledgeDraftVO();
+            draft.setQuestionText(readNullableText(draftNode, "questionText"));
+            draft.setAnswerText(readNullableText(draftNode, "answerText"));
+            draft.setCategory(readNullableText(draftNode, "category"));
+            draft.setContextText(readNullableText(draftNode, "contextText"));
+            return draft;
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException("调用百炼 LLM 失败: " + exception.getMessage());
+        }
+    }
+
+    /**
      * 将用户问题和知识片段拼装成给大模型使用的 Prompt。
      */
     private String buildPrompt(String question, List<String> sources) {
@@ -172,6 +216,46 @@ public class BailianLlmServiceImpl implements BailianLlmService {
                 )
         ));
         return payload;
+    }
+
+    /**
+     * 构造知识草稿提炼请求体，要求大模型严格输出 JSON。
+     */
+    private Map<String, Object> buildKnowledgeDraftPayload(String sourceTypeLabel, String title, String content) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("model", properties.getLlmModel());
+        payload.put("temperature", 0.2D);
+        payload.put("stream", false);
+        payload.put("messages", List.of(
+                Map.of(
+                        "role", "system",
+                        "content", "你是高校论坛知识提炼助手。请把原始论坛内容整理为可审核的知识草稿，只能基于原文，不要编造。必须返回严格 JSON，字段固定为 questionText、answerText、category、contextText。category 可为空字符串。不要输出 markdown，不要输出解释。"
+                ),
+                Map.of(
+                        "role", "user",
+                        "content", buildKnowledgeDraftPrompt(sourceTypeLabel, title, content)
+                )
+        ));
+        return payload;
+    }
+
+    /**
+     * 拼装知识提炼提示词，保留来源类型和标题上下文。
+     */
+    private String buildKnowledgeDraftPrompt(String sourceTypeLabel, String title, String content) {
+        StringBuilder builder = new StringBuilder();
+        builder.append("来源类型：").append(StringUtils.hasText(sourceTypeLabel) ? sourceTypeLabel : "论坛内容").append("\n");
+        if (StringUtils.hasText(title)) {
+            builder.append("标题：").append(title.trim()).append("\n");
+        }
+        builder.append("原始内容：\n").append(content.trim()).append("\n\n");
+        builder.append("要求：\n");
+        builder.append("1. questionText 用用户真实会问的问题表述。\n");
+        builder.append("2. answerText 直接给出可复用回答。\n");
+        builder.append("3. contextText 补充适用条件、限制和上下文。\n");
+        builder.append("4. 如果不适合入知识库，也尽量输出一个谨慎草稿，不要返回空。\n");
+        builder.append("5. 只返回 JSON。");
+        return builder.toString();
     }
 
     /**
@@ -232,6 +316,31 @@ public class BailianLlmServiceImpl implements BailianLlmService {
     }
 
     /**
+     * 从非流式聊天返回中提取 message.content 文本。
+     */
+    private String extractMessageContent(JsonNode root) {
+        JsonNode contentNode = root.path("choices").path(0).path("message").path("content");
+        if (contentNode.isTextual()) {
+            return contentNode.asText();
+        }
+        if (contentNode.isArray()) {
+            StringBuilder builder = new StringBuilder();
+            for (JsonNode item : contentNode) {
+                if (item.isTextual()) {
+                    builder.append(item.asText());
+                    continue;
+                }
+                JsonNode textNode = item.path("text");
+                if (textNode.isTextual()) {
+                    builder.append(textNode.asText());
+                }
+            }
+            return builder.toString();
+        }
+        return null;
+    }
+
+    /**
      * 从百炼流式返回帧中提取本次新增的文本内容。
      */
     private String extractDeltaContent(JsonNode root) {
@@ -254,6 +363,14 @@ public class BailianLlmServiceImpl implements BailianLlmService {
             return builder.toString();
         }
         return null;
+    }
+
+    /**
+     * 从 JSON 节点中安全读取字符串字段。
+     */
+    private String readNullableText(JsonNode root, String fieldName) {
+        JsonNode node = root.path(fieldName);
+        return node.isTextual() ? node.asText() : null;
     }
 
 }

@@ -7,15 +7,21 @@ import {
   createKnowledge,
   deleteAdminPost,
   deleteAdminReply,
+  approveKnowledgeCandidate,
   fetchAdminLogs,
+  fetchKnowledgeCandidates,
   fetchAdminPosts,
   fetchAdminReplies,
   fetchAdminUsers,
   fetchGrantedTitles,
   fetchKnowledgeList,
   fetchTitles,
+  generateKnowledgeCandidateDraft,
   grantTitle,
+  rejectKnowledgeCandidate,
   revokeTitle,
+  saveKnowledgeCandidateDraft,
+  scanKnowledgeCandidates,
   unbanUser,
   updateAdminPostVisibility,
   updateAdminReplyVisibility,
@@ -32,7 +38,8 @@ export function useAdminConsole(appShell) {
   const activeTab = ref('posts')
   const loading = reactive({
     any: false,
-    createAdmin: false
+    createAdmin: false,
+    generateKnowledgeDraft: false
   })
 
   const adminAccounts = ref([])
@@ -42,21 +49,34 @@ export function useAdminConsole(appShell) {
   const titleOptions = ref([])
   const grantedTitles = ref([])
   const knowledgeList = ref([])
+  const knowledgeCandidates = ref([])
   const adminLogs = ref([])
   const postTotal = ref(0)
   const replyTotal = ref(0)
   const userTotal = ref(0)
+  const knowledgeCandidateTotal = ref(0)
+  const knowledgeTotal = ref(0)
+  const titleGrantTotal = ref(0)
+  const adminLogTotal = ref(0)
 
   const adminFilters = reactive({ keyword: '', status: null })
   const postFilters = reactive({ keyword: '', status: null, visibility: null })
   const replyFilters = reactive({ keyword: '', postId: '', status: null, visibility: null })
   const userFilters = reactive({ keyword: '', role: null, status: null })
   const knowledgeFilters = reactive({ keyword: '', status: null, category: '' })
+  const knowledgeCandidateFilters = reactive({ keyword: '', status: null, sourceType: null })
   const logFilters = reactive({ targetType: null, operationType: '' })
 
   const adminCreateForm = reactive({ username: '', password: '', nickname: '' })
   const grantTitleForm = reactive({ username: '', titleId: null, wearing: true, remark: '' })
   const knowledgeForm = reactive({ questionText: '', answerText: '', category: '', rewardPoints: '' })
+  const postPagination = reactive({ pageNum: 1, pageSize: 10 })
+  const replyPagination = reactive({ pageNum: 1, pageSize: 10 })
+  const userPagination = reactive({ pageNum: 1, pageSize: 10 })
+  const titlePagination = reactive({ pageNum: 1, pageSize: 10 })
+  const logPagination = reactive({ pageNum: 1, pageSize: 10 })
+  const knowledgePagination = reactive({ pageNum: 1, pageSize: 10 })
+  const knowledgeCandidatePagination = reactive({ pageNum: 1, pageSize: 10 })
 
   const isAdmin = computed(() => [8, 9].includes(currentUser.value?.role))
   const isSuperAdmin = computed(() => currentUser.value?.role === 9)
@@ -83,6 +103,20 @@ export function useAdminConsole(appShell) {
     if (status === 2) return '已启用'
     if (status === 4) return '已下线'
     return '其他状态'
+  }
+
+  function knowledgeCandidateStatusLabel(status) {
+    if (status === 0) return '待审核'
+    if (status === 1) return '草稿待确认'
+    if (status === 2) return '已驳回'
+    if (status === 3) return '已入库'
+    return '未知状态'
+  }
+
+  function knowledgeCandidateSourceLabel(sourceType) {
+    if (sourceType === 1) return '论坛帖子'
+    if (sourceType === 2) return '论坛回复'
+    return '未知来源'
   }
 
   function formatTime(value) {
@@ -137,20 +171,22 @@ export function useAdminConsole(appShell) {
 
   async function loadAdminPosts() {
     const page = await fetchAdminPosts({
-      pageNum: 1,
-      pageSize: LIST_FETCH_SIZE,
+      pageNum: postPagination.pageNum,
+      pageSize: postPagination.pageSize,
       keyword: postFilters.keyword || undefined,
       status: postFilters.status,
       visibility: postFilters.visibility
     })
     adminPosts.value = page.records || []
     postTotal.value = page.total ?? adminPosts.value.length
+    postPagination.pageNum = Number(page.pageNum || postPagination.pageNum)
+    postPagination.pageSize = Number(page.pageSize || postPagination.pageSize)
   }
 
   async function loadAdminReplies() {
     const page = await fetchAdminReplies({
-      pageNum: 1,
-      pageSize: LIST_FETCH_SIZE,
+      pageNum: replyPagination.pageNum,
+      pageSize: replyPagination.pageSize,
       keyword: replyFilters.keyword || undefined,
       postId: replyFilters.postId ? Number(replyFilters.postId) : undefined,
       status: replyFilters.status,
@@ -158,18 +194,22 @@ export function useAdminConsole(appShell) {
     })
     adminReplies.value = page.records || []
     replyTotal.value = page.total ?? adminReplies.value.length
+    replyPagination.pageNum = Number(page.pageNum || replyPagination.pageNum)
+    replyPagination.pageSize = Number(page.pageSize || replyPagination.pageSize)
   }
 
   async function loadUserList() {
     const page = await fetchAdminUsers({
-      pageNum: 1,
-      pageSize: LIST_FETCH_SIZE,
+      pageNum: userPagination.pageNum,
+      pageSize: userPagination.pageSize,
       keyword: userFilters.keyword || undefined,
       role: userFilters.role,
       status: userFilters.status
     })
     siteUsers.value = page.records || []
     userTotal.value = page.total ?? siteUsers.value.length
+    userPagination.pageNum = Number(page.pageNum || userPagination.pageNum)
+    userPagination.pageSize = Number(page.pageSize || userPagination.pageSize)
   }
 
   async function loadTitleOptions() {
@@ -177,29 +217,55 @@ export function useAdminConsole(appShell) {
   }
 
   async function loadGrantedTitles() {
-    const page = await fetchGrantedTitles({ pageNum: 1, pageSize: LIST_FETCH_SIZE })
+    const page = await fetchGrantedTitles({
+      pageNum: titlePagination.pageNum,
+      pageSize: titlePagination.pageSize
+    })
     grantedTitles.value = page.records || []
+    titleGrantTotal.value = page.total ?? grantedTitles.value.length
+    titlePagination.pageNum = Number(page.pageNum || titlePagination.pageNum)
+    titlePagination.pageSize = Number(page.pageSize || titlePagination.pageSize)
   }
 
   async function loadKnowledgeList() {
     const page = await fetchKnowledgeList({
-      pageNum: 1,
-      pageSize: LIST_FETCH_SIZE,
+      pageNum: knowledgePagination.pageNum,
+      pageSize: knowledgePagination.pageSize,
       keyword: knowledgeFilters.keyword || undefined,
       status: knowledgeFilters.status,
       category: knowledgeFilters.category || undefined
     })
     knowledgeList.value = page.records || []
+    knowledgeTotal.value = page.total ?? knowledgeList.value.length
+    knowledgePagination.pageNum = Number(page.pageNum || knowledgePagination.pageNum)
+    knowledgePagination.pageSize = Number(page.pageSize || knowledgePagination.pageSize)
+  }
+
+  async function loadKnowledgeCandidates() {
+    const page = await fetchKnowledgeCandidates({
+      pageNum: knowledgeCandidatePagination.pageNum,
+      pageSize: knowledgeCandidatePagination.pageSize,
+      keyword: knowledgeCandidateFilters.keyword || undefined,
+      status: knowledgeCandidateFilters.status,
+      sourceType: knowledgeCandidateFilters.sourceType
+    })
+    knowledgeCandidates.value = page.records || []
+    knowledgeCandidateTotal.value = page.total ?? knowledgeCandidates.value.length
+    knowledgeCandidatePagination.pageNum = Number(page.pageNum || knowledgeCandidatePagination.pageNum)
+    knowledgeCandidatePagination.pageSize = Number(page.pageSize || knowledgeCandidatePagination.pageSize)
   }
 
   async function loadAdminLogs() {
     const page = await fetchAdminLogs({
-      pageNum: 1,
-      pageSize: LIST_FETCH_SIZE,
+      pageNum: logPagination.pageNum,
+      pageSize: logPagination.pageSize,
       targetType: logFilters.targetType,
       operationType: logFilters.operationType || undefined
     })
     adminLogs.value = page.records || []
+    adminLogTotal.value = page.total ?? adminLogs.value.length
+    logPagination.pageNum = Number(page.pageNum || logPagination.pageNum)
+    logPagination.pageSize = Number(page.pageSize || logPagination.pageSize)
   }
 
   async function reloadCurrentTab() {
@@ -214,8 +280,14 @@ export function useAdminConsole(appShell) {
         await loadAdminReplies()
       } else if (activeTab.value === 'users') {
         await loadUserList()
-      } else if (activeTab.value === 'ops') {
-        await Promise.all([loadTitleOptions(), loadGrantedTitles(), loadKnowledgeList(), loadAdminLogs()])
+      } else if (activeTab.value === 'knowledge-review') {
+        await loadKnowledgeCandidates()
+      } else if (activeTab.value === 'titles') {
+        await Promise.all([loadTitleOptions(), loadGrantedTitles()])
+      } else if (activeTab.value === 'knowledge-ops') {
+        await loadKnowledgeList()
+      } else if (activeTab.value === 'logs') {
+        await loadAdminLogs()
       }
     } catch (error) {
       ElMessage.error(error.message)
@@ -380,6 +452,7 @@ export function useAdminConsole(appShell) {
       grantTitleForm.titleId = null
       grantTitleForm.wearing = true
       grantTitleForm.remark = ''
+      titlePagination.pageNum = 1
       await Promise.all([loadGrantedTitles(), loadAdminLogs()])
     } catch (error) {
       ElMessage.error(error.message)
@@ -395,6 +468,7 @@ export function useAdminConsole(appShell) {
       })
       await revokeTitle(grant.id, { reason: value || '后台撤销头衔' })
       ElMessage.success('头衔已撤销')
+      titlePagination.pageNum = 1
       await Promise.all([loadGrantedTitles(), loadAdminLogs()])
     } catch (error) {
       if (error === 'cancel' || error === 'close') return
@@ -419,6 +493,7 @@ export function useAdminConsole(appShell) {
       knowledgeForm.answerText = ''
       knowledgeForm.category = ''
       knowledgeForm.rewardPoints = ''
+      knowledgePagination.pageNum = 1
       await Promise.all([loadKnowledgeList(), loadAdminLogs()])
     } catch (error) {
       ElMessage.error(error.message)
@@ -448,6 +523,193 @@ export function useAdminConsole(appShell) {
     }
   }
 
+  async function handleKnowledgePageChange(pageNum) {
+    knowledgePagination.pageNum = pageNum
+    await loadKnowledgeList()
+  }
+
+  async function handleKnowledgePageSizeChange(pageSize) {
+    knowledgePagination.pageSize = pageSize
+    knowledgePagination.pageNum = 1
+    await loadKnowledgeList()
+  }
+
+  async function reloadKnowledgeFirstPage() {
+    knowledgePagination.pageNum = 1
+    await loadKnowledgeList()
+  }
+
+  async function handlePostPageChange(pageNum) {
+    postPagination.pageNum = pageNum
+    await loadAdminPosts()
+  }
+
+  async function handlePostPageSizeChange(pageSize) {
+    postPagination.pageSize = pageSize
+    postPagination.pageNum = 1
+    await loadAdminPosts()
+  }
+
+  async function reloadAdminPostsFirstPage() {
+    postPagination.pageNum = 1
+    await loadAdminPosts()
+  }
+
+  async function handleReplyPageChange(pageNum) {
+    replyPagination.pageNum = pageNum
+    await loadAdminReplies()
+  }
+
+  async function handleReplyPageSizeChange(pageSize) {
+    replyPagination.pageSize = pageSize
+    replyPagination.pageNum = 1
+    await loadAdminReplies()
+  }
+
+  async function reloadAdminRepliesFirstPage() {
+    replyPagination.pageNum = 1
+    await loadAdminReplies()
+  }
+
+  async function handleUserPageChange(pageNum) {
+    userPagination.pageNum = pageNum
+    await loadUserList()
+  }
+
+  async function handleUserPageSizeChange(pageSize) {
+    userPagination.pageSize = pageSize
+    userPagination.pageNum = 1
+    await loadUserList()
+  }
+
+  async function reloadUserListFirstPage() {
+    userPagination.pageNum = 1
+    await loadUserList()
+  }
+
+  async function handleTitlePageChange(pageNum) {
+    titlePagination.pageNum = pageNum
+    await loadGrantedTitles()
+  }
+
+  async function handleTitlePageSizeChange(pageSize) {
+    titlePagination.pageSize = pageSize
+    titlePagination.pageNum = 1
+    await loadGrantedTitles()
+  }
+
+  async function reloadGrantedTitlesFirstPage() {
+    titlePagination.pageNum = 1
+    await loadGrantedTitles()
+  }
+
+  async function handleLogPageChange(pageNum) {
+    logPagination.pageNum = pageNum
+    await loadAdminLogs()
+  }
+
+  async function handleLogPageSizeChange(pageSize) {
+    logPagination.pageSize = pageSize
+    logPagination.pageNum = 1
+    await loadAdminLogs()
+  }
+
+  async function reloadAdminLogsFirstPage() {
+    logPagination.pageNum = 1
+    await loadAdminLogs()
+  }
+
+  async function handleKnowledgeCandidatePageChange(pageNum) {
+    knowledgeCandidatePagination.pageNum = pageNum
+    await loadKnowledgeCandidates()
+  }
+
+  async function handleKnowledgeCandidatePageSizeChange(pageSize) {
+    knowledgeCandidatePagination.pageSize = pageSize
+    knowledgeCandidatePagination.pageNum = 1
+    await loadKnowledgeCandidates()
+  }
+
+  async function reloadKnowledgeCandidateFirstPage() {
+    knowledgeCandidatePagination.pageNum = 1
+    await loadKnowledgeCandidates()
+  }
+
+  async function handleScanKnowledgeCandidates() {
+    try {
+      const result = await scanKnowledgeCandidates()
+      ElMessage.success(`扫描完成，新增 ${result.createdCount || 0} 条，跳过 ${result.skippedCount || 0} 条`)
+      knowledgeCandidatePagination.pageNum = 1
+      await Promise.all([loadKnowledgeCandidates(), loadAdminLogs()])
+    } catch (error) {
+      ElMessage.error(error.message)
+    }
+  }
+
+  async function handleGenerateKnowledgeDraft(candidate) {
+    try {
+      loading.generateKnowledgeDraft = true
+      const result = await generateKnowledgeCandidateDraft(candidate.id)
+      candidate.applyDraft?.(result)
+      ElMessage.success('知识草稿已生成')
+      await loadKnowledgeCandidates()
+    } catch (error) {
+      ElMessage.error(error.message)
+    } finally {
+      loading.generateKnowledgeDraft = false
+    }
+  }
+
+  async function handleSaveKnowledgeDraft(payload) {
+    try {
+      await saveKnowledgeCandidateDraft(payload.id, {
+        questionText: payload.questionText,
+        answerText: payload.answerText,
+        category: payload.category,
+        contextText: payload.contextText
+      })
+      ElMessage.success('草稿已保存')
+      await loadKnowledgeCandidates()
+    } catch (error) {
+      ElMessage.error(error.message)
+      throw error
+    }
+  }
+
+  async function handleApproveKnowledgeCandidate(candidate) {
+    try {
+      if (candidate.questionText && candidate.answerText) {
+        await saveKnowledgeCandidateDraft(candidate.id, {
+          questionText: candidate.questionText,
+          answerText: candidate.answerText,
+          category: candidate.category,
+          contextText: candidate.contextText
+        })
+      }
+      await approveKnowledgeCandidate(candidate.id)
+      ElMessage.success('候选问题已成功入库')
+      await Promise.all([loadKnowledgeCandidates(), loadKnowledgeList(), loadAdminLogs()])
+    } catch (error) {
+      ElMessage.error(error.message)
+    }
+  }
+
+  async function handleRejectKnowledgeCandidate(candidate) {
+    try {
+      const { value } = await ElMessageBox.prompt('请输入驳回原因', '驳回候选问题', {
+        confirmButtonText: '确认驳回',
+        cancelButtonText: '取消',
+        inputPlaceholder: '驳回原因'
+      })
+      await rejectKnowledgeCandidate(candidate.id, { reason: value || '后台驳回候选问题' })
+      ElMessage.success('候选问题已驳回')
+      await Promise.all([loadKnowledgeCandidates(), loadAdminLogs()])
+    } catch (error) {
+      if (error === 'cancel' || error === 'close') return
+      ElMessage.error(error.message)
+    }
+  }
+
   watch(
     () => activeTab.value,
     async () => {
@@ -471,10 +733,29 @@ export function useAdminConsole(appShell) {
       titleOptions.value = []
       grantedTitles.value = []
       knowledgeList.value = []
+      knowledgeCandidates.value = []
       adminLogs.value = []
       postTotal.value = 0
       replyTotal.value = 0
       userTotal.value = 0
+      knowledgeCandidateTotal.value = 0
+      knowledgeTotal.value = 0
+      titleGrantTotal.value = 0
+      adminLogTotal.value = 0
+      postPagination.pageNum = 1
+      postPagination.pageSize = 10
+      replyPagination.pageNum = 1
+      replyPagination.pageSize = 10
+      userPagination.pageNum = 1
+      userPagination.pageSize = 10
+      titlePagination.pageNum = 1
+      titlePagination.pageSize = 10
+      logPagination.pageNum = 1
+      logPagination.pageSize = 10
+      knowledgePagination.pageNum = 1
+      knowledgePagination.pageSize = 10
+      knowledgeCandidatePagination.pageNum = 1
+      knowledgeCandidatePagination.pageSize = 10
     }
   )
 
@@ -488,25 +769,40 @@ export function useAdminConsole(appShell) {
     titleOptions,
     grantedTitles,
     knowledgeList,
+    knowledgeCandidates,
     adminLogs,
     postTotal,
     replyTotal,
     userTotal,
+    knowledgeCandidateTotal,
+    knowledgeTotal,
+    titleGrantTotal,
+    adminLogTotal,
     adminFilters,
     postFilters,
     replyFilters,
     userFilters,
     knowledgeFilters,
+    knowledgeCandidateFilters,
     logFilters,
     adminCreateForm,
     grantTitleForm,
     knowledgeForm,
+    postPagination,
+    replyPagination,
+    userPagination,
+    titlePagination,
+    logPagination,
+    knowledgePagination,
+    knowledgeCandidatePagination,
     isAdmin,
     isSuperAdmin,
     adminRoleLabel,
     roleLabel,
     postStatusLabel,
     knowledgeStatusLabel,
+    knowledgeCandidateStatusLabel,
+    knowledgeCandidateSourceLabel,
     formatTime,
     targetTypeLabel,
     canBanUser,
@@ -516,6 +812,7 @@ export function useAdminConsole(appShell) {
     loadAdminReplies,
     loadUserList,
     loadKnowledgeList,
+    loadKnowledgeCandidates,
     loadAdminLogs,
     reloadCurrentTab,
     submitCreateAdmin,
@@ -529,6 +826,32 @@ export function useAdminConsole(appShell) {
     submitGrantTitle,
     revokeGrantedTitle,
     submitKnowledge,
-    changeKnowledgeStatus
+    changeKnowledgeStatus,
+    handlePostPageChange,
+    handlePostPageSizeChange,
+    reloadAdminPostsFirstPage,
+    handleReplyPageChange,
+    handleReplyPageSizeChange,
+    reloadAdminRepliesFirstPage,
+    handleUserPageChange,
+    handleUserPageSizeChange,
+    reloadUserListFirstPage,
+    handleTitlePageChange,
+    handleTitlePageSizeChange,
+    reloadGrantedTitlesFirstPage,
+    handleLogPageChange,
+    handleLogPageSizeChange,
+    reloadAdminLogsFirstPage,
+    handleKnowledgePageChange,
+    handleKnowledgePageSizeChange,
+    reloadKnowledgeFirstPage,
+    handleKnowledgeCandidatePageChange,
+    handleKnowledgeCandidatePageSizeChange,
+    reloadKnowledgeCandidateFirstPage,
+    handleScanKnowledgeCandidates,
+    handleGenerateKnowledgeDraft,
+    handleSaveKnowledgeDraft,
+    handleApproveKnowledgeCandidate,
+    handleRejectKnowledgeCandidate
   }
 }

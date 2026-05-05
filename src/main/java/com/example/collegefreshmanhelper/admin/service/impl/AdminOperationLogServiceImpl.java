@@ -24,17 +24,24 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AdminOperationLogServiceImpl implements AdminOperationLogService {
 
+    private static final long GLOBAL_TARGET_ID = 0L;
+
     private final AdminOperationLogMapper adminOperationLogMapper;
     private final ObjectMapper objectMapper;
     private final UserService userService;
 
+    /**
+     * 记录一次后台管理操作。
+     * 对于“扫描候选问题”这类没有单一目标记录的全局动作，统一使用 0 作为占位 targetId，
+     * 以满足数据库非空约束并保留操作痕迹。
+     */
     @Override
     public void record(Long adminUserId, Integer targetType, Long targetId, String operationType,
                        Object beforeData, Object afterData, String reason) {
         AdminOperationLog operationLog = new AdminOperationLog();
         operationLog.setAdminUserId(adminUserId);
         operationLog.setTargetType(targetType);
-        operationLog.setTargetId(targetId);
+        operationLog.setTargetId(targetId == null ? GLOBAL_TARGET_ID : targetId);
         operationLog.setOperationType(operationType);
         operationLog.setBeforeData(toJson(beforeData));
         operationLog.setAfterData(toJson(afterData));
@@ -42,6 +49,9 @@ public class AdminOperationLogServiceImpl implements AdminOperationLogService {
         adminOperationLogMapper.insert(operationLog);
     }
 
+    /**
+     * 分页查询后台操作日志。
+     */
     @Override
     public PageResult<AdminOperationLogVO> pageLogs(long pageNum, long pageSize, Long adminUserId, Integer targetType, String operationType) {
         Page<AdminOperationLog> page = new Page<>(pageNum, pageSize);
@@ -57,6 +67,9 @@ public class AdminOperationLogServiceImpl implements AdminOperationLogService {
         return PageResult.of(resultPage);
     }
 
+    /**
+     * 批量加载日志中涉及的管理员信息。
+     */
     private Map<Long, SysUser> loadUserMap(Set<Long> userIds) {
         if (userIds.isEmpty()) {
             return Collections.emptyMap();
@@ -65,6 +78,9 @@ public class AdminOperationLogServiceImpl implements AdminOperationLogService {
                 .collect(Collectors.toMap(SysUser::getId, Function.identity()));
     }
 
+    /**
+     * 将日志实体转换为后台展示对象。
+     */
     private AdminOperationLogVO toVO(AdminOperationLog log, SysUser admin) {
         AdminOperationLogVO vo = new AdminOperationLogVO();
         vo.setId(log.getId());
@@ -81,6 +97,9 @@ public class AdminOperationLogServiceImpl implements AdminOperationLogService {
         return vo;
     }
 
+    /**
+     * 将操作前后快照安全序列化为 JSON。
+     */
     private String toJson(Object value) {
         if (value == null) {
             return null;
