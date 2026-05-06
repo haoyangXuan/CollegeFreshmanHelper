@@ -7,6 +7,7 @@ import com.example.collegefreshmanhelper.admin.mapper.KnowledgeQaTraceMapper;
 import com.example.collegefreshmanhelper.admin.vo.AdminKnowledgeVO;
 import com.example.collegefreshmanhelper.common.exception.BusinessException;
 import com.example.collegefreshmanhelper.common.model.PageResult;
+import com.example.collegefreshmanhelper.knowledge.service.KnowledgeIngestionService;
 import com.example.collegefreshmanhelper.knowledge.service.KnowledgeTraceService;
 import com.example.collegefreshmanhelper.user.entity.SysUser;
 import com.example.collegefreshmanhelper.user.service.UserService;
@@ -31,6 +32,7 @@ public class KnowledgeTraceServiceImpl implements KnowledgeTraceService {
     private final KnowledgeQaTraceMapper knowledgeQaTraceMapper;
     private final UserService userService;
     private final UserStatsSyncService userStatsSyncService;
+    private final KnowledgeIngestionService knowledgeIngestionService;
 
     @Override
     public KnowledgeQaTrace getById(Long knowledgeId) {
@@ -103,8 +105,7 @@ public class KnowledgeTraceServiceImpl implements KnowledgeTraceService {
         trace.setStatus(1);
         trace.setContextText(buildContext(trace.getQuestionText(), trace.getAnswerText()));
         knowledgeQaTraceMapper.insert(trace);
-        syncContributorStats(trace.getContributorUserId());
-        return trace;
+        return knowledgeIngestionService.ingestManualKnowledge(trace);
     }
 
     @Override
@@ -114,6 +115,9 @@ public class KnowledgeTraceServiceImpl implements KnowledgeTraceService {
         KnowledgeQaTrace trace = knowledgeQaTraceMapper.selectById(knowledgeId);
         if (trace == null) {
             throw new BusinessException("知识条目不存在");
+        }
+        if (status.intValue() == 2 && trace.getSyncedAt() == null) {
+            return knowledgeIngestionService.ingestManualKnowledge(trace);
         }
         trace.setStatus(status);
         if (status.intValue() == 4) {

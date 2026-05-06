@@ -15,12 +15,15 @@ import com.example.collegefreshmanhelper.user.vo.MyCenterReplyVO;
 import com.example.collegefreshmanhelper.user.vo.MyCenterSummaryVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @SaCheckLogin
@@ -76,5 +79,13 @@ public class MyCenterController {
     @PutMapping("/avatar")
     public ApiResponse<MyCenterSummaryVO> updateAvatar(@Valid @RequestBody UserAvatarUpdateRequest request) {
         return ApiResponse.success(myCenterService.updateAvatar(LoginUserContext.getCurrentUserId(), request));
+    }
+
+    /**
+     * 头像上传统一由后端接收文件后转存 OSS，前端无需持有 OSS 密钥或直传签名。
+     */
+    @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<MyCenterSummaryVO> uploadAvatar(@RequestParam("avatar") MultipartFile avatarFile) {
+        return ApiResponse.success(myCenterService.uploadAvatar(LoginUserContext.getCurrentUserId(), avatarFile));
     }
 }

@@ -1,6 +1,7 @@
 package com.example.collegefreshmanhelper.admin.controller;
 
 import cn.dev33.satoken.annotation.SaCheckRole;
+import com.example.collegefreshmanhelper.admin.dto.AdminAuditReasonRequest;
 import com.example.collegefreshmanhelper.admin.dto.AdminDeleteRequest;
 import com.example.collegefreshmanhelper.admin.dto.AdminVisibilityUpdateRequest;
 import com.example.collegefreshmanhelper.admin.service.AdminContentService;
@@ -70,12 +71,44 @@ public class AdminContentController {
         ));
     }
 
+    @PostMapping("/posts/{postId}/approve")
+    public ApiResponse<ForumPost> approvePost(@PathVariable Long postId) {
+        return ApiResponse.success(adminContentService.approvePost(
+                LoginUserContext.getCurrentUserId(), postId
+        ));
+    }
+
+    @PostMapping("/posts/{postId}/reject")
+    public ApiResponse<ForumPost> rejectPost(
+            @PathVariable Long postId,
+            @Valid @RequestBody AdminAuditReasonRequest request) {
+        return ApiResponse.success(adminContentService.rejectPost(
+                LoginUserContext.getCurrentUserId(), postId, request.getReason()
+        ));
+    }
+
     @PostMapping("/replies/{replyId}/visibility")
     public ApiResponse<ForumReply> updateReplyVisibility(
             @PathVariable Long replyId,
             @Valid @RequestBody AdminVisibilityUpdateRequest request) {
         return ApiResponse.success(adminContentService.updateReplyVisibility(
                 LoginUserContext.getCurrentUserId(), replyId, request.getVisible(), request.getReason()
+        ));
+    }
+
+    @PostMapping("/replies/{replyId}/approve")
+    public ApiResponse<ForumReply> approveReply(@PathVariable Long replyId) {
+        return ApiResponse.success(adminContentService.approveReply(
+                LoginUserContext.getCurrentUserId(), replyId
+        ));
+    }
+
+    @PostMapping("/replies/{replyId}/reject")
+    public ApiResponse<ForumReply> rejectReply(
+            @PathVariable Long replyId,
+            @Valid @RequestBody AdminAuditReasonRequest request) {
+        return ApiResponse.success(adminContentService.rejectReply(
+                LoginUserContext.getCurrentUserId(), replyId, request.getReason()
         ));
     }
 

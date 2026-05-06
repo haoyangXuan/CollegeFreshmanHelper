@@ -52,29 +52,19 @@ public class KnowledgeIngestionServiceImpl implements KnowledgeIngestionService 
 
         KnowledgeQaTrace trace = buildTrace(adminUserId, candidate);
         knowledgeQaTraceMapper.insert(trace);
+        return syncTraceToQdrant(trace);
+    }
 
-        try {
-            List<Double> vector = bailianEmbeddingService.embedQuery(trace.getContextText());
-            if (vector == null || vector.isEmpty()) {
-                throw new BusinessException("Embedding 生成失败");
-            }
-            trace.setVectorDimension(vector.size());
-            upsertToQdrant(trace, vector);
-            trace.setStatus(STATUS_READY);
-            trace.setFailReason(null);
-            trace.setSyncedAt(LocalDateTime.now());
-            knowledgeQaTraceMapper.updateById(trace);
-            syncContributorStats(trace.getContributorUserId());
-            return trace;
-        } catch (Exception exception) {
-            trace.setStatus(STATUS_FAILED);
-            trace.setFailReason(truncate(exception.getMessage(), 255));
-            knowledgeQaTraceMapper.updateById(trace);
-            syncContributorStats(trace.getContributorUserId());
-            throw exception instanceof BusinessException
-                    ? (BusinessException) exception
-                    : new BusinessException("知识同步到检索库失败: " + exception.getMessage());
-        }
+    /**
+     * 将管理员手动录入的知识同步到 Qdrant。
+     *
+     * <p>该方法不会重复插入 MySQL，只负责把现有知识记录向量化并写入检索库。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public KnowledgeQaTrace ingestManualKnowledge(KnowledgeQaTrace trace) {
+        validateManualTrace(trace);
+        return syncTraceToQdrant(trace);
     }
 
     /**
@@ -86,6 +76,24 @@ public class KnowledgeIngestionServiceImpl implements KnowledgeIngestionService 
         }
         if (!StringUtils.hasText(candidate.getDraftQuestion()) || !StringUtils.hasText(candidate.getDraftAnswer())) {
             throw new BusinessException("候选问题还没有可用草稿");
+        }
+        if (!bailianEmbeddingService.isAvailable()) {
+            throw new BusinessException("当前检索不可用");
+        }
+        if (!qdrantProperties.isEnabled() || !StringUtils.hasText(qdrantProperties.getBaseUrl())) {
+            throw new BusinessException("当前检索不可用");
+        }
+    }
+
+    /**
+     * 校验手动录入知识是否具备同步条件。
+     */
+    private void validateManualTrace(KnowledgeQaTrace trace) {
+        if (trace == null) {
+            throw new BusinessException("知识条目不存在");
+        }
+        if (!StringUtils.hasText(trace.getQuestionText()) || !StringUtils.hasText(trace.getAnswerText())) {
+            throw new BusinessException("知识条目缺少问答内容");
         }
         if (!bailianEmbeddingService.isAvailable()) {
             throw new BusinessException("当前检索不可用");
@@ -125,6 +133,36 @@ public class KnowledgeIngestionServiceImpl implements KnowledgeIngestionService 
         trace.setRewardPoints(0);
         trace.setStatus(STATUS_PENDING_VECTOR);
         return trace;
+    }
+
+    /**
+     * 执行统一的向量化与 Qdrant 同步流程。
+     *
+     * <p>候选入库和管理员手动录入最终都走这条链路，避免两套逻辑分叉。
+     */
+    private KnowledgeQaTrace syncTraceToQdrant(KnowledgeQaTrace trace) {
+        try {
+            List<Double> vector = bailianEmbeddingService.embedQuery(trace.getContextText());
+            if (vector == null || vector.isEmpty()) {
+                throw new BusinessException("Embedding 生成失败");
+            }
+            trace.setVectorDimension(vector.size());
+            upsertToQdrant(trace, vector);
+            trace.setStatus(STATUS_READY);
+            trace.setFailReason(null);
+            trace.setSyncedAt(LocalDateTime.now());
+            knowledgeQaTraceMapper.updateById(trace);
+            syncContributorStats(trace.getContributorUserId());
+            return trace;
+        } catch (Exception exception) {
+            trace.setStatus(STATUS_FAILED);
+            trace.setFailReason(truncate(exception.getMessage(), 255));
+            knowledgeQaTraceMapper.updateById(trace);
+            syncContributorStats(trace.getContributorUserId());
+            throw exception instanceof BusinessException
+                    ? (BusinessException) exception
+                    : new BusinessException("知识同步到检索库失败: " + exception.getMessage());
+        }
     }
 
     /**

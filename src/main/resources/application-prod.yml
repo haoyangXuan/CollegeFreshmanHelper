@@ -34,6 +34,24 @@ logging:
     root: info
     com.example.collegefreshmanhelper: info
 
+moderation:
+  aliyun:
+    enabled: ${ALIYUN_TEXT_MODERATION_ENABLED:true}
+    access-key-id: ${ALIYUN_ACCESS_KEY_ID:}
+    access-key-secret: ${ALIYUN_ACCESS_KEY_SECRET:}
+    endpoint: ${ALIYUN_TEXT_MODERATION_ENDPOINT:green-cip.cn-shanghai.aliyuncs.com}
+    service: ${ALIYUN_TEXT_MODERATION_SERVICE:comment_detection}
+    read-timeout-millis: ${ALIYUN_TEXT_MODERATION_TIMEOUT:3000}
+    fallback-to-review-on-error: ${ALIYUN_TEXT_MODERATION_FALLBACK_REVIEW:true}
+    image:
+      enabled: ${ALIYUN_IMAGE_MODERATION_ENABLED:true}
+      access-key-id: ${ALIYUN_IMAGE_MODERATION_ACCESS_KEY_ID:${ALIYUN_OSS_ACCESS_KEY_ID:}}
+      access-key-secret: ${ALIYUN_IMAGE_MODERATION_ACCESS_KEY_SECRET:${ALIYUN_OSS_ACCESS_KEY_SECRET:}}
+      endpoint: ${ALIYUN_IMAGE_MODERATION_ENDPOINT:green-cip.cn-shanghai.aliyuncs.com}
+      service: ${ALIYUN_IMAGE_MODERATION_SERVICE:baselineCheck}
+      read-timeout-millis: ${ALIYUN_IMAGE_MODERATION_TIMEOUT:5000}
+      fallback-to-review-on-error: ${ALIYUN_IMAGE_MODERATION_FALLBACK_REVIEW:true}
+
 rag:
   bailian:
     enabled: ${BAILIAN_ENABLED:false}
@@ -47,3 +65,25 @@ rag:
     collection-name: ${QDRANT_COLLECTION_NAME:freshman_qa}
     search-limit: ${QDRANT_SEARCH_LIMIT:8}
     score-threshold: ${QDRANT_SCORE_THRESHOLD:0.55}
+
+storage:
+  aliyun:
+    oss:
+      enabled: ${ALIYUN_OSS_ENABLED:false}
+      endpoint: ${ALIYUN_OSS_ENDPOINT:}
+      access-key-id: ${ALIYUN_OSS_ACCESS_KEY_ID:}
+      access-key-secret: ${ALIYUN_OSS_ACCESS_KEY_SECRET:}
+      bucket-name: ${ALIYUN_OSS_BUCKET_NAME:}
+      region-id: ${ALIYUN_OSS_REGION_ID:}
+      public-url-base: ${ALIYUN_OSS_PUBLIC_URL_BASE:}
+      avatar-prefix: ${ALIYUN_OSS_AVATAR_PREFIX:avatars}
+      avatar-max-size-bytes: ${ALIYUN_OSS_AVATAR_MAX_SIZE_BYTES:2097152}
+      post-image-temp-prefix: ${ALIYUN_OSS_POST_IMAGE_TEMP_PREFIX:post-images/temp}
+      post-image-published-prefix: ${ALIYUN_OSS_POST_IMAGE_PUBLISHED_PREFIX:post-images/published}
+      post-image-max-size-bytes: ${ALIYUN_OSS_POST_IMAGE_MAX_SIZE_BYTES:5242880}
+      post-image-max-count-per-post: ${ALIYUN_OSS_POST_IMAGE_MAX_COUNT_PER_POST:6}
+      post-image-daily-limit: ${ALIYUN_OSS_POST_IMAGE_DAILY_LIMIT:30}
+      post-image-upload-rate-limit-count: ${ALIYUN_OSS_POST_IMAGE_RATE_LIMIT_COUNT:6}
+      post-image-upload-rate-limit-window-seconds: ${ALIYUN_OSS_POST_IMAGE_RATE_LIMIT_WINDOW_SECONDS:60}
+      post-image-temp-expire-hours: ${ALIYUN_OSS_POST_IMAGE_TEMP_EXPIRE_HOURS:24}
+      post-image-cleanup-cron: ${ALIYUN_OSS_POST_IMAGE_CLEANUP_CRON:0 0 * * * ?}

@@ -428,10 +428,9 @@ async function submitReply() {
     const payload = { content: replyForm.content.trim() }
     if (replyTarget.parentId) payload.parentId = replyTarget.parentId
     if (replyTarget.replyToReplyId) payload.replyToReplyId = replyTarget.replyToReplyId
-    await createReply(postId.value, payload)
+    const reply = await createReply(postId.value, payload)
     resetReplyTarget()
-    ElMessage.success('回复成功')
-    await Promise.all([refreshPostMeta(), loadReplies()])
+    await handleCreatedReplyResult(reply)
   } catch (error) {
     ElMessage.error(error.message)
   } finally {
@@ -446,15 +445,31 @@ async function submitMainReply() {
   }
   mainReplySubmitting.value = true
   try {
-    await createReply(postId.value, { content: mainReplyForm.content.trim() })
+    const reply = await createReply(postId.value, { content: mainReplyForm.content.trim() })
     mainReplyForm.content = ''
-    ElMessage.success('回复成功')
-    await Promise.all([refreshPostMeta(), loadReplies()])
+    await handleCreatedReplyResult(reply)
   } catch (error) {
     ElMessage.error(error.message)
   } finally {
     mainReplySubmitting.value = false
   }
+}
+
+async function handleCreatedReplyResult(reply) {
+  if (reply.status === 1) {
+    ElMessage.success('回复成功')
+    await Promise.all([refreshPostMeta(), loadReplies()])
+    return
+  }
+  if (reply.status === 0) {
+    ElMessage.warning('回复已提交，正在审核中')
+    return
+  }
+  if (reply.status === 2) {
+    ElMessage.error('内容违规')
+    return
+  }
+  ElMessage.success('回复已提交')
 }
 
 async function toggleDetailPostLike() {

@@ -9,8 +9,10 @@ import com.example.collegefreshmanhelper.forum.mapper.ForumReplyMapper;
 import com.example.collegefreshmanhelper.forum.service.ForumLikeService;
 import com.example.collegefreshmanhelper.forum.service.ForumPostService;
 import com.example.collegefreshmanhelper.forum.service.ForumReplyService;
+import com.example.collegefreshmanhelper.forum.service.TextModerationService;
 import com.example.collegefreshmanhelper.forum.vo.ForumReplyThreadVO;
 import com.example.collegefreshmanhelper.forum.vo.ForumReplyVO;
+import com.example.collegefreshmanhelper.forum.vo.TextModerationResult;
 import com.example.collegefreshmanhelper.user.entity.SysUser;
 import com.example.collegefreshmanhelper.user.entity.UserStats;
 import com.example.collegefreshmanhelper.user.service.UserService;
@@ -44,6 +46,7 @@ public class ForumReplyServiceImpl extends ServiceImpl<ForumReplyMapper, ForumRe
     private final UserService userService;
     private final UserStatsService userStatsService;
     private final UserTitleDisplayService userTitleDisplayService;
+    private final TextModerationService textModerationService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -53,8 +56,12 @@ public class ForumReplyServiceImpl extends ServiceImpl<ForumReplyMapper, ForumRe
         if (post == null || Integer.valueOf(1).equals(post.getDeleted())) {
             throw new BusinessException("帖子不存在");
         }
+        if (!Integer.valueOf(1).equals(post.getStatus()) || !Integer.valueOf(1).equals(post.getVisibility())) {
+            throw new BusinessException("帖子当前不可回复");
+        }
 
         ResolvedReplyTarget resolvedTarget = resolveReplyTarget(postId, request);
+        TextModerationResult moderationResult = textModerationService.moderatePost("回复内容", request.getContent());
 
         ForumReply reply = new ForumReply();
         reply.setPostId(postId);
@@ -67,12 +74,13 @@ public class ForumReplyServiceImpl extends ServiceImpl<ForumReplyMapper, ForumRe
         reply.setImageUrl(request.getImageUrl());
         reply.setLikeCount(0);
         reply.setChildCount(0);
-        reply.setStatus(1);
-        reply.setVisibility(1);
+        reply.setStatus(resolveInitialReplyStatus(moderationResult));
+        reply.setVisibility(reply.getStatus() == 1 ? 1 : 0);
+        reply.setAuditReason(resolveAuditReason(moderationResult));
         reply.setQaSyncStatus(0);
         reply.setDeleted(0);
 
-        if (resolvedTarget.parentId() > 0) {
+        if (resolvedTarget.parentId() > 0 && reply.getStatus() == 1) {
             lambdaUpdate()
                     .eq(ForumReply::getId, resolvedTarget.parentId())
                     .setSql("child_count = child_count + 1")
@@ -81,14 +89,47 @@ public class ForumReplyServiceImpl extends ServiceImpl<ForumReplyMapper, ForumRe
 
         save(reply);
 
-        forumPostService.lambdaUpdate()
-                .eq(ForumPost::getId, postId)
-                .setSql("reply_count = reply_count + 1")
-                .set(ForumPost::getLastReplyAt, LocalDateTime.now())
-                .update();
+        if (reply.getStatus() == 1) {
+            forumPostService.lambdaUpdate()
+                    .eq(ForumPost::getId, postId)
+                    .setSql("reply_count = reply_count + 1")
+                    .set(ForumPost::getLastReplyAt, LocalDateTime.now())
+                    .update();
+        }
         userTitleDisplayService.syncUserTitle(currentUserId);
 
         return reply;
+    }
+
+    /**
+     * 统一计算回复首次落库状态。
+     *
+     * <p>回复审核与帖子保持一致：
+     * 1. 审核通过：直接发布。
+     * 2. 审核拒绝：直接驳回。
+     * 3. 审核异常或要求人工复核：进入审核中。
+     */
+    private int resolveInitialReplyStatus(TextModerationResult moderationResult) {
+        if (moderationResult == null) {
+            return 1;
+        }
+        if (moderationResult.getDecision() == TextModerationResult.Decision.REJECT) {
+            return 2;
+        }
+        if (moderationResult.getDecision() == TextModerationResult.Decision.REVIEW) {
+            return 0;
+        }
+        return 1;
+    }
+
+    /**
+     * 仅在回复被驳回或待人工审核时记录审核原因。
+     */
+    private String resolveAuditReason(TextModerationResult moderationResult) {
+        if (moderationResult == null || moderationResult.getDecision() == TextModerationResult.Decision.PASS) {
+            return null;
+        }
+        return moderationResult.getReason();
     }
 
     @Override

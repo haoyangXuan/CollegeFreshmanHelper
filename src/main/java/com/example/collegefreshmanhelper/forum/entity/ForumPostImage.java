@@ -22,10 +22,16 @@ public class ForumPostImage extends BaseEntity {
     @TableField("image_url")
     private String imageUrl;
 
+    @TableField("object_key")
+    private String objectKey;
+
     @TableField("sort_no")
     private Integer sortNo;
 
     private Integer width;
     private Integer height;
     private Integer status;
+
+    @TableField("audit_reason")
+    private String auditReason;
 }

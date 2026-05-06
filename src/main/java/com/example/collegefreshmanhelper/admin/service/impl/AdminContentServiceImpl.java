@@ -10,6 +10,7 @@ import com.example.collegefreshmanhelper.common.exception.BusinessException;
 import com.example.collegefreshmanhelper.forum.entity.ForumPost;
 import com.example.collegefreshmanhelper.forum.entity.ForumReply;
 import com.example.collegefreshmanhelper.forum.service.ForumPostService;
+import com.example.collegefreshmanhelper.forum.service.impl.ForumPostImageServiceImpl;
 import com.example.collegefreshmanhelper.forum.service.ForumReplyService;
 import com.example.collegefreshmanhelper.user.entity.SysUser;
 import com.example.collegefreshmanhelper.user.service.UserService;
@@ -19,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.Collections;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -29,6 +32,7 @@ import java.util.stream.Collectors;
 public class AdminContentServiceImpl implements AdminContentService {
 
     private final ForumPostService forumPostService;
+    private final ForumPostImageServiceImpl forumPostImageService;
     private final ForumReplyService forumReplyService;
     private final UserService userService;
     private final AdminOperationLogService adminOperationLogService;
@@ -36,7 +40,11 @@ public class AdminContentServiceImpl implements AdminContentService {
     @Override
     public PageResult<AdminPostVO> pagePosts(long pageNum, long pageSize, String keyword, Integer status, Integer visibility, Long userId) {
         Page<ForumPost> page = new Page<>(pageNum, pageSize);
+        // 后台“帖子管理”页默认只展示未被逻辑删除的帖子。
+        // 删除操作本身只是将 deleted 置为 1，如果这里不加过滤，前端刷新后仍会看到同一条记录，
+        // 用户会误以为“删除失败”。
         var query = forumPostService.lambdaQuery();
+        query.eq(ForumPost::getDeleted, 0);
         if (StringUtils.hasText(keyword)) {
             String trimmedKeyword = keyword.trim();
             Set<Long> matchedUserIds = searchUserIds(trimmedKeyword);
@@ -69,7 +77,10 @@ public class AdminContentServiceImpl implements AdminContentService {
     @Override
     public PageResult<AdminReplyVO> pageReplies(long pageNum, long pageSize, String keyword, Long postId, Integer status, Integer visibility, Long userId) {
         Page<ForumReply> page = new Page<>(pageNum, pageSize);
+        // 评论管理与帖子管理保持一致，默认隐藏已经逻辑删除的评论，
+        // 避免管理员删除后列表仍然出现同一条评论。
         var query = forumReplyService.lambdaQuery();
+        query.eq(ForumReply::getDeleted, 0);
         if (StringUtils.hasText(keyword)) {
             String trimmedKeyword = keyword.trim();
             Set<Long> matchedUserIds = searchUserIds(trimmedKeyword);
@@ -141,12 +152,91 @@ public class AdminContentServiceImpl implements AdminContentService {
             throw new BusinessException("帖子不存在");
         }
         ForumPost before = copyPost(post);
+        // “删除帖子”和“隐藏帖子”需要明确区分：
+        // 1. 隐藏帖子：仅调整可见性/状态，后台仍可继续管理。
+        // 2. 删除帖子：打 deleted 标记，并同步删除其下回复，确保帖子真正退出业务数据集。
+        boolean updated = forumPostService.lambdaUpdate()
+                .eq(ForumPost::getId, postId)
+                .eq(ForumPost::getDeleted, 0)
+                .set(ForumPost::getDeleted, 1)
+                .set(ForumPost::getOperatorAdminId, adminUserId)
+                .set(ForumPost::getManualDeleteReason, reason)
+                .update();
+        if (!updated) {
+            throw new BusinessException("帖子删除失败，请刷新后重试");
+        }
+
+        List<ForumReply> replies = forumReplyService.lambdaQuery()
+                .eq(ForumReply::getPostId, postId)
+                .eq(ForumReply::getDeleted, 0)
+                .list();
+        if (!replies.isEmpty()) {
+            forumReplyService.lambdaUpdate()
+                    .eq(ForumReply::getPostId, postId)
+                    .eq(ForumReply::getDeleted, 0)
+                    .set(ForumReply::getDeleted, 1)
+                    .set(ForumReply::getOperatorAdminId, adminUserId)
+                    .set(ForumReply::getManualDeleteReason, reason)
+                    .update();
+        }
         post.setDeleted(1);
-        post.setVisibility(0);
         post.setOperatorAdminId(adminUserId);
         post.setManualDeleteReason(reason);
-        forumPostService.updateById(post);
         adminOperationLogService.record(adminUserId, 2, postId, "DELETE_POST", before, post, reason);
+        return post;
+    }
+
+    /**
+     * 将审核中或已驳回的帖子切换为已发布状态。
+     *
+     * <p>该入口主要服务于文本审核后的人工放行场景。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ForumPost approvePost(Long adminUserId, Long postId) {
+        ForumPost post = forumPostService.getById(postId);
+        if (post == null || Integer.valueOf(1).equals(post.getDeleted())) {
+            throw new BusinessException("帖子不存在");
+        }
+        ForumPost before = copyPost(post);
+        post.setStatus(1);
+        post.setVisibility(1);
+        post.setAuditReason(null);
+        post.setOperatorAdminId(adminUserId);
+        if (post.getPublishedAt() == null) {
+            post.setPublishedAt(LocalDateTime.now());
+        }
+        forumPostService.updateById(post);
+        // 图文帖人工审核通过后，将仍处于待审状态的图片一并置为通过，
+        // 保证帖子主状态与图片子项状态保持一致。
+        forumPostImageService.lambdaUpdate()
+                .eq(com.example.collegefreshmanhelper.forum.entity.ForumPostImage::getPostId, postId)
+                .eq(com.example.collegefreshmanhelper.forum.entity.ForumPostImage::getDeleted, 0)
+                .ne(com.example.collegefreshmanhelper.forum.entity.ForumPostImage::getStatus, 2)
+                .set(com.example.collegefreshmanhelper.forum.entity.ForumPostImage::getStatus, 1)
+                .set(com.example.collegefreshmanhelper.forum.entity.ForumPostImage::getAuditReason, null)
+                .update();
+        adminOperationLogService.record(adminUserId, 2, postId, "APPROVE_POST", before, post, "人工审核通过帖子");
+        return post;
+    }
+
+    /**
+     * 将帖子驳回并写入明确原因，方便用户在“我的帖子”中看到审核反馈。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ForumPost rejectPost(Long adminUserId, Long postId, String reason) {
+        ForumPost post = forumPostService.getById(postId);
+        if (post == null || Integer.valueOf(1).equals(post.getDeleted())) {
+            throw new BusinessException("帖子不存在");
+        }
+        ForumPost before = copyPost(post);
+        post.setStatus(2);
+        post.setVisibility(0);
+        post.setAuditReason(reason);
+        post.setOperatorAdminId(adminUserId);
+        forumPostService.updateById(post);
+        adminOperationLogService.record(adminUserId, 2, postId, "REJECT_POST", before, post, reason);
         return post;
     }
 
@@ -171,6 +261,46 @@ public class AdminContentServiceImpl implements AdminContentService {
         return reply;
     }
 
+    /**
+     * 将审核中或已驳回的评论切换为已发布状态。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ForumReply approveReply(Long adminUserId, Long replyId) {
+        ForumReply reply = forumReplyService.getById(replyId);
+        if (reply == null || Integer.valueOf(1).equals(reply.getDeleted())) {
+            throw new BusinessException("回复不存在");
+        }
+        ForumReply before = copyReply(reply);
+        reply.setStatus(1);
+        reply.setVisibility(1);
+        reply.setAuditReason(null);
+        reply.setOperatorAdminId(adminUserId);
+        forumReplyService.updateById(reply);
+        adminOperationLogService.record(adminUserId, 3, replyId, "APPROVE_REPLY", before, reply, "人工审核通过评论");
+        return reply;
+    }
+
+    /**
+     * 将评论驳回并记录原因，便于用户和管理员回看审核结论。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ForumReply rejectReply(Long adminUserId, Long replyId, String reason) {
+        ForumReply reply = forumReplyService.getById(replyId);
+        if (reply == null || Integer.valueOf(1).equals(reply.getDeleted())) {
+            throw new BusinessException("回复不存在");
+        }
+        ForumReply before = copyReply(reply);
+        reply.setStatus(2);
+        reply.setVisibility(0);
+        reply.setAuditReason(reason);
+        reply.setOperatorAdminId(adminUserId);
+        forumReplyService.updateById(reply);
+        adminOperationLogService.record(adminUserId, 3, replyId, "REJECT_REPLY", before, reply, reason);
+        return reply;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public ForumReply deleteReply(Long adminUserId, Long replyId, String reason) {
@@ -179,13 +309,57 @@ public class AdminContentServiceImpl implements AdminContentService {
             throw new BusinessException("回复不存在");
         }
         ForumReply before = copyReply(reply);
+        // 根评论删除时，需要一并删除其子回复；同时只回收“已发布且可见”的计数，
+        // 避免把原本未发布/已隐藏的回复重复扣减。
+        List<ForumReply> repliesToDelete = collectRepliesToDelete(reply);
+        List<Long> deleteIds = repliesToDelete.stream().map(ForumReply::getId).toList();
+        long publishedReplyCount = repliesToDelete.stream()
+                .filter(this::isPublishedAndVisibleReply)
+                .count();
+
+        forumReplyService.lambdaUpdate()
+                .in(ForumReply::getId, deleteIds)
+                .eq(ForumReply::getDeleted, 0)
+                .set(ForumReply::getDeleted, 1)
+                .set(ForumReply::getOperatorAdminId, adminUserId)
+                .set(ForumReply::getManualDeleteReason, reason)
+                .update();
+
+        if (publishedReplyCount > 0) {
+            forumPostService.lambdaUpdate()
+                    .eq(ForumPost::getId, reply.getPostId())
+                    .setSql("reply_count = GREATEST(IFNULL(reply_count, 0) - " + publishedReplyCount + ", 0)")
+                    .update();
+        }
+        if (reply.getParentId() != null && reply.getParentId() > 0 && isPublishedAndVisibleReply(reply)) {
+            forumReplyService.lambdaUpdate()
+                    .eq(ForumReply::getId, reply.getParentId())
+                    .eq(ForumReply::getDeleted, 0)
+                    .setSql("child_count = GREATEST(IFNULL(child_count, 0) - 1, 0)")
+                    .update();
+        }
+
         reply.setDeleted(1);
-        reply.setVisibility(0);
         reply.setOperatorAdminId(adminUserId);
         reply.setManualDeleteReason(reason);
-        forumReplyService.updateById(reply);
         adminOperationLogService.record(adminUserId, 3, replyId, "DELETE_REPLY", before, reply, reason);
         return reply;
+    }
+
+    private List<ForumReply> collectRepliesToDelete(ForumReply reply) {
+        boolean isRootReply = reply.getParentId() == null || reply.getParentId() == 0;
+        if (!isRootReply) {
+            return List.of(reply);
+        }
+        return forumReplyService.lambdaQuery()
+                .eq(ForumReply::getPostId, reply.getPostId())
+                .eq(ForumReply::getDeleted, 0)
+                .and(wrapper -> wrapper.eq(ForumReply::getId, reply.getId()).or().eq(ForumReply::getParentId, reply.getId()))
+                .list();
+    }
+
+    private boolean isPublishedAndVisibleReply(ForumReply reply) {
+        return Integer.valueOf(1).equals(reply.getStatus()) && Integer.valueOf(1).equals(reply.getVisibility());
     }
 
     private Map<Long, SysUser> loadUserMap(Set<Long> userIds) {
@@ -246,6 +420,8 @@ public class AdminContentServiceImpl implements AdminContentService {
         vo.setTitle(post.getTitle());
         vo.setContentPreview(stripHtml(post.getContent()));
         vo.setTags(post.getTags());
+        vo.setFirstImageUrl(post.getFirstImageUrl());
+        vo.setImageCount(defaultZero(post.getImageCount()));
         vo.setStatus(post.getStatus());
         vo.setVisibility(post.getVisibility());
         vo.setDeleted(post.getDeleted());
@@ -255,6 +431,7 @@ public class AdminContentServiceImpl implements AdminContentService {
         vo.setPublishedAt(post.getPublishedAt());
         vo.setLastReplyAt(post.getLastReplyAt());
         vo.setOperatorAdminId(post.getOperatorAdminId());
+        vo.setAuditReason(post.getAuditReason());
         vo.setManualDeleteReason(post.getManualDeleteReason());
         vo.setCreatedAt(post.getCreatedAt());
         return vo;
@@ -281,6 +458,7 @@ public class AdminContentServiceImpl implements AdminContentService {
         vo.setLikeCount(defaultZero(reply.getLikeCount()));
         vo.setChildCount(defaultZero(reply.getChildCount()));
         vo.setQaSyncStatus(reply.getQaSyncStatus());
+        vo.setAuditReason(reply.getAuditReason());
         vo.setOperatorAdminId(reply.getOperatorAdminId());
         vo.setManualDeleteReason(reply.getManualDeleteReason());
         vo.setCreatedAt(reply.getCreatedAt());

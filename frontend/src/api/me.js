@@ -31,3 +31,11 @@ export function updateMyProfile(payload) {
 export function updateMyAvatar(payload) {
   return http.put('/api/users/me/avatar', payload)
 }
+
+export function uploadMyAvatar(formData) {
+  return http.post('/api/users/me/avatar', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  })
+}

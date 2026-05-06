@@ -1,6 +1,8 @@
 package com.example.collegefreshmanhelper.forum.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import com.example.collegefreshmanhelper.common.annotation.RateLimit;
+import com.example.collegefreshmanhelper.common.enums.RateLimitTarget;
 import com.example.collegefreshmanhelper.common.model.ApiResponse;
 import com.example.collegefreshmanhelper.common.model.PageResult;
 import com.example.collegefreshmanhelper.common.util.LoginUserContext;
@@ -31,6 +33,7 @@ public class ForumPostController {
     private final ForumLikeService forumLikeService;
 
     @SaCheckLogin
+    @RateLimit(key = "forum:post:create", windowSeconds = 60, maxRequests = 3, target = RateLimitTarget.USER, message = "发帖过于频繁，请稍后再试")
     @PostMapping
     public ApiResponse<ForumPost> createPost(@Valid @RequestBody ForumPostCreateRequest request) {
         return ApiResponse.success(forumPostService.createPost(LoginUserContext.getCurrentUserId(), request));
@@ -43,6 +46,7 @@ public class ForumPostController {
         return ApiResponse.success();
     }
 
+    @RateLimit(key = "forum:post:detail", windowSeconds = 10, maxRequests = 40, target = RateLimitTarget.AUTO, message = "浏览过于频繁，请稍后再试")
     @GetMapping("/{postId}")
     public ApiResponse<ForumPostDetailVO> getPostDetail(
             @PathVariable Long postId,
@@ -50,6 +54,7 @@ public class ForumPostController {
         return ApiResponse.success(forumPostService.getPostDetail(postId, incrementView, LoginUserContext.getCurrentUserIdOrNull()));
     }
 
+    @RateLimit(key = "forum:post:page", windowSeconds = 10, maxRequests = 30, target = RateLimitTarget.AUTO, message = "浏览过于频繁，请稍后再试")
     @GetMapping("/page")
     public ApiResponse<PageResult<ForumPostSummaryVO>> pagePublishedPosts(
             @RequestParam(defaultValue = "1") long pageNum,
@@ -60,12 +65,14 @@ public class ForumPostController {
     }
 
     @SaCheckLogin
+    @RateLimit(key = "forum:post:like", windowSeconds = 10, maxRequests = 20, target = RateLimitTarget.USER, message = "点赞操作过于频繁，请稍后再试")
     @PostMapping("/{postId}/like")
     public ApiResponse<LikeToggleVO> likePost(@PathVariable Long postId) {
         return ApiResponse.success(forumLikeService.likePost(postId, LoginUserContext.getCurrentUserId()));
     }
 
     @SaCheckLogin
+    @RateLimit(key = "forum:post:like", windowSeconds = 10, maxRequests = 20, target = RateLimitTarget.USER, message = "点赞操作过于频繁，请稍后再试")
     @DeleteMapping("/{postId}/like")
     public ApiResponse<LikeToggleVO> unlikePost(@PathVariable Long postId) {
         return ApiResponse.success(forumLikeService.unlikePost(postId, LoginUserContext.getCurrentUserId()));

@@ -48,6 +48,9 @@ public class ForumReply extends BaseEntity {
     private Integer status;
     private Integer visibility;
 
+    @TableField("audit_reason")
+    private String auditReason;
+
     @TableField("qa_sync_status")
     private Integer qaSyncStatus;
 

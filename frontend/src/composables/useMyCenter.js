@@ -2,9 +2,11 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { deletePost as deleteOwnPost, deleteReply as deleteOwnReply } from '../api/forum'
-import { fetchMyLikeDetails, fetchMyLikedItems, fetchMyLikes, fetchMyPosts, fetchMyReplies, fetchMySummary, updateMyAvatar, updateMyProfile } from '../api/me'
+import { fetchMyLikeDetails, fetchMyLikedItems, fetchMyLikes, fetchMyPosts, fetchMyReplies, fetchMySummary, uploadMyAvatar, updateMyAvatar, updateMyProfile } from '../api/me'
 
 const LIST_FETCH_SIZE = 100
+const AVATAR_MAX_SIZE = 2 * 1024 * 1024
+const ALLOWED_AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
 export function useMyCenter(appShell) {
   const router = useRouter()
@@ -38,7 +40,9 @@ export function useMyCenter(appShell) {
     bio: ''
   })
   const avatarForm = reactive({
-    avatarUrl: ''
+    avatarUrl: '',
+    previewUrl: '',
+    file: null
   })
 
   const statCards = computed(() => [
@@ -100,8 +104,28 @@ export function useMyCenter(appShell) {
   }
 
   function openAvatarDialog() {
-    avatarForm.avatarUrl = summary.value?.avatarUrl || currentUser.value?.avatarUrl || ''
+    const currentAvatarUrl = summary.value?.avatarUrl || currentUser.value?.avatarUrl || ''
+    avatarForm.avatarUrl = currentAvatarUrl
+    avatarForm.previewUrl = currentAvatarUrl
+    avatarForm.file = null
     avatarDialogVisible.value = true
+  }
+
+  function handleAvatarFileChange(uploadFile) {
+    const rawFile = uploadFile?.raw
+    if (!rawFile) {
+      return
+    }
+    if (!ALLOWED_AVATAR_TYPES.includes(rawFile.type)) {
+      ElMessage.error('头像仅支持 JPG、PNG、WEBP、GIF 格式')
+      return
+    }
+    if (rawFile.size > AVATAR_MAX_SIZE) {
+      ElMessage.error('头像文件不能超过 2MB')
+      return
+    }
+    avatarForm.file = rawFile
+    avatarForm.previewUrl = URL.createObjectURL(rawFile)
   }
 
   async function loadSummary() {
@@ -109,6 +133,7 @@ export function useMyCenter(appShell) {
     try {
       summary.value = await fetchMySummary()
       avatarForm.avatarUrl = summary.value?.avatarUrl || ''
+      avatarForm.previewUrl = summary.value?.avatarUrl || ''
     } catch (error) {
       ElMessage.error(error.message)
     } finally {
@@ -239,10 +264,19 @@ export function useMyCenter(appShell) {
   }
 
   async function submitAvatar() {
+    if (!avatarForm.file) {
+      ElMessage.warning('请先选择头像文件')
+      return
+    }
     avatarSubmitting.value = true
     try {
-      summary.value = await updateMyAvatar({ avatarUrl: avatarForm.avatarUrl.trim() })
+      const formData = new FormData()
+      formData.append('avatar', avatarForm.file)
+      summary.value = await uploadMyAvatar(formData)
       await refreshCurrentUser()
+      avatarForm.avatarUrl = summary.value?.avatarUrl || ''
+      avatarForm.previewUrl = summary.value?.avatarUrl || ''
+      avatarForm.file = null
       avatarDialogVisible.value = false
       ElMessage.success('头像已更新')
     } catch (error) {
@@ -266,6 +300,9 @@ export function useMyCenter(appShell) {
         myLikedItems.value = []
         myPosts.value = []
         myReplies.value = []
+        avatarForm.avatarUrl = ''
+        avatarForm.previewUrl = ''
+        avatarForm.file = null
       }
     }
   )
@@ -296,6 +333,7 @@ export function useMyCenter(appShell) {
     goToPost,
     openProfileDialog,
     openAvatarDialog,
+    handleAvatarFileChange,
     loadLikeDetails,
     reloadAll,
     confirmDeleteMyPost,

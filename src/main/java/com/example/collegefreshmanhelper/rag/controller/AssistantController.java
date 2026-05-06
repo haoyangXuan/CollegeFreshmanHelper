@@ -1,5 +1,7 @@
 package com.example.collegefreshmanhelper.rag.controller;
 
+import com.example.collegefreshmanhelper.common.annotation.RateLimit;
+import com.example.collegefreshmanhelper.common.enums.RateLimitTarget;
 import com.example.collegefreshmanhelper.rag.dto.AssistantStreamAskRequest;
 import com.example.collegefreshmanhelper.rag.service.RagQueryService;
 import com.example.collegefreshmanhelper.rag.vo.AssistantStreamChunkVO;
@@ -29,6 +31,7 @@ public class AssistantController {
     /**
      * 处理按块输出的流式问答请求。
      */
+    @RateLimit(key = "assistant:stream-ask", windowSeconds = 60, maxRequests = 10, target = RateLimitTarget.AUTO, message = "提问过于频繁，请稍后再试")
     @PostMapping(value = "/stream-ask", produces = "application/x-ndjson")
     public StreamingResponseBody streamAsk(
             @Valid @RequestBody AssistantStreamAskRequest request,

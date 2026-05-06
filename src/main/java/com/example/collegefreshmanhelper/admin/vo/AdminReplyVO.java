@@ -23,6 +23,7 @@ public class AdminReplyVO {
     private Integer likeCount;
     private Integer childCount;
     private Integer qaSyncStatus;
+    private String auditReason;
     private Long operatorAdminId;
     private String manualDeleteReason;
     private LocalDateTime createdAt;

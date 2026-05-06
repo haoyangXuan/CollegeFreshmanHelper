@@ -12,6 +12,19 @@ export function createPost(payload) {
   return http.post('/api/posts', payload)
 }
 
+export function uploadTempPostImage(formData) {
+  return http.post('/api/posts/images/temp', formData, {
+    timeout: 60000,
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
+  })
+}
+
+export function deleteTempPostImage(uploadId) {
+  return http.delete(`/api/posts/images/temp/${uploadId}`)
+}
+
 export function deletePost(postId) {
   return http.delete(`/api/posts/${postId}`)
 }

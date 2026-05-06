@@ -5,6 +5,8 @@ import com.example.collegefreshmanhelper.auth.dto.LoginRequest;
 import com.example.collegefreshmanhelper.auth.dto.RegisterRequest;
 import com.example.collegefreshmanhelper.auth.service.AuthService;
 import com.example.collegefreshmanhelper.auth.vo.LoginVO;
+import com.example.collegefreshmanhelper.common.annotation.RateLimit;
+import com.example.collegefreshmanhelper.common.enums.RateLimitTarget;
 import com.example.collegefreshmanhelper.common.model.ApiResponse;
 import com.example.collegefreshmanhelper.user.entity.SysUser;
 import jakarta.validation.Valid;
@@ -22,11 +24,13 @@ public class AuthController {
 
     private final AuthService authService;
 
+    @RateLimit(key = "auth:register", windowSeconds = 600, maxRequests = 5, target = RateLimitTarget.IP, message = "注册过于频繁，请 10 分钟后再试")
     @PostMapping("/register")
     public ApiResponse<SysUser> register(@Valid @RequestBody RegisterRequest request) {
         return ApiResponse.success(authService.register(request));
     }
 
+    @RateLimit(key = "auth:login", windowSeconds = 60, maxRequests = 10, target = RateLimitTarget.IP, message = "登录尝试过于频繁，请 1 分钟后再试")
     @PostMapping("/login")
     public ApiResponse<LoginVO> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success(authService.login(request));

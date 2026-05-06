@@ -12,6 +12,7 @@ import com.example.collegefreshmanhelper.user.dto.UserAvatarUpdateRequest;
 import com.example.collegefreshmanhelper.user.dto.UserProfileUpdateRequest;
 import com.example.collegefreshmanhelper.user.entity.SysUser;
 import com.example.collegefreshmanhelper.user.entity.UserStats;
+import com.example.collegefreshmanhelper.user.service.AvatarStorageService;
 import com.example.collegefreshmanhelper.user.service.MyCenterService;
 import com.example.collegefreshmanhelper.user.service.UserService;
 import com.example.collegefreshmanhelper.user.service.UserStatsService;
@@ -26,6 +27,7 @@ import com.example.collegefreshmanhelper.user.vo.MyCenterSummaryVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Collections;
 import java.util.Comparator;
@@ -46,6 +48,7 @@ public class MyCenterServiceImpl implements MyCenterService {
     private final ForumPostService forumPostService;
     private final ForumReplyService forumReplyService;
     private final UserTitleDisplayService userTitleDisplayService;
+    private final AvatarStorageService avatarStorageService;
 
     @Override
     public MyCenterSummaryVO getSummary(Long currentUserId) {
@@ -169,6 +172,24 @@ public class MyCenterServiceImpl implements MyCenterService {
         SysUser user = userService.getActiveUserById(currentUserId);
         user.setAvatarUrl(request.getAvatarUrl().trim());
         userService.updateById(user);
+        return getSummary(currentUserId);
+    }
+
+    /**
+     * 上传头像文件到 OSS，并将用户头像地址更新为新的公网访问地址。
+     *
+     * <p>这里先完成新头像上传，再更新数据库，最后再尝试清理旧头像，
+     * 避免因为旧文件删除失败影响用户本次头像修改主流程。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public MyCenterSummaryVO uploadAvatar(Long currentUserId, MultipartFile avatarFile) {
+        SysUser user = userService.getActiveUserById(currentUserId);
+        String previousAvatarUrl = user.getAvatarUrl();
+        String uploadedAvatarUrl = avatarStorageService.uploadAvatar(currentUserId, avatarFile);
+        user.setAvatarUrl(uploadedAvatarUrl);
+        userService.updateById(user);
+        avatarStorageService.deleteManagedAvatarQuietly(previousAvatarUrl);
         return getSummary(currentUserId);
     }
 
@@ -375,6 +396,7 @@ public class MyCenterServiceImpl implements MyCenterService {
         replyVO.setChildCount(defaultZero(reply.getChildCount()));
         replyVO.setStatus(reply.getStatus());
         replyVO.setVisibility(reply.getVisibility());
+        replyVO.setAuditReason(reply.getAuditReason());
         replyVO.setCreatedAt(reply.getCreatedAt());
         return replyVO;
     }

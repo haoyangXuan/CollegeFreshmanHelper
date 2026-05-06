@@ -2,6 +2,8 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  approveAdminPost,
+  approveAdminReply,
   banUser,
   createAdminUser,
   createKnowledge,
@@ -19,6 +21,8 @@ import {
   generateKnowledgeCandidateDraft,
   grantTitle,
   rejectKnowledgeCandidate,
+  rejectAdminPost,
+  rejectAdminReply,
   revokeTitle,
   saveKnowledgeCandidateDraft,
   scanKnowledgeCandidates,
@@ -361,11 +365,48 @@ export function useAdminConsole(appShell) {
         inputPlaceholder: '删除原因（可选）'
       })
       await deleteAdminPost(post.id, { reason: value || '后台手动删除帖子' })
+      adminPosts.value = adminPosts.value.filter((item) => item.id !== post.id)
+      postTotal.value = Math.max(0, Number(postTotal.value || 0) - 1)
+      if (!adminPosts.value.length && postPagination.pageNum > 1) {
+        postPagination.pageNum -= 1
+      }
       ElMessage.success('帖子已删除')
       await loadAdminPosts()
     } catch (error) {
       if (error === 'cancel' || error === 'close') return
       ElMessage.error(error.message || '删除失败')
+    }
+  }
+
+  async function approvePost(post) {
+    try {
+      await approveAdminPost(post.id)
+      ElMessage.success('帖子已审核通过')
+      await loadAdminPosts()
+    } catch (error) {
+      ElMessage.error(error.message || '审核通过失败')
+    }
+  }
+
+  async function rejectPost(post) {
+    try {
+      const { value } = await ElMessageBox.prompt(`确认驳回帖子《${post.title}》？请填写驳回原因。`, '驳回帖子', {
+        confirmButtonText: '确认驳回',
+        cancelButtonText: '取消',
+        inputPlaceholder: '驳回原因',
+        inputValidator: (inputValue) => {
+          if (!inputValue || !inputValue.trim()) {
+            return '请填写驳回原因'
+          }
+          return true
+        }
+      })
+      await rejectAdminPost(post.id, { reason: value.trim() })
+      ElMessage.success('帖子已驳回')
+      await loadAdminPosts()
+    } catch (error) {
+      if (error === 'cancel' || error === 'close') return
+      ElMessage.error(error.message || '驳回失败')
     }
   }
 
@@ -405,6 +446,38 @@ export function useAdminConsole(appShell) {
     } catch (error) {
       if (error === 'cancel' || error === 'close') return
       ElMessage.error(error.message || '删除失败')
+    }
+  }
+
+  async function approveReply(reply) {
+    try {
+      await approveAdminReply(reply.id)
+      ElMessage.success('评论已审核通过')
+      await loadAdminReplies()
+    } catch (error) {
+      ElMessage.error(error.message || '审核通过失败')
+    }
+  }
+
+  async function rejectReply(reply) {
+    try {
+      const { value } = await ElMessageBox.prompt('确认驳回该评论？请填写驳回原因。', '驳回评论', {
+        confirmButtonText: '确认驳回',
+        cancelButtonText: '取消',
+        inputPlaceholder: '驳回原因',
+        inputValidator: (inputValue) => {
+          if (!inputValue || !inputValue.trim()) {
+            return '请填写驳回原因'
+          }
+          return true
+        }
+      })
+      await rejectAdminReply(reply.id, { reason: value.trim() })
+      ElMessage.success('评论已驳回')
+      await loadAdminReplies()
+    } catch (error) {
+      if (error === 'cancel' || error === 'close') return
+      ElMessage.error(error.message || '驳回失败')
     }
   }
 
@@ -819,8 +892,12 @@ export function useAdminConsole(appShell) {
     toggleAdminStatus,
     togglePostVisibility,
     confirmDeletePost,
+    approvePost,
+    rejectPost,
     toggleReplyVisibility,
     confirmDeleteReply,
+    approveReply,
+    rejectReply,
     openBanPrompt,
     handleUnbanUser,
     submitGrantTitle,

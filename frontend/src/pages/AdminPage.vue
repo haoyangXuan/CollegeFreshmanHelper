@@ -59,6 +59,8 @@
                 @change-page="handlePostPageChange"
                 @change-page-size="handlePostPageSizeChange"
                 @view-post="goToPost"
+                @approve-post="approvePost"
+                @reject-post="rejectPost"
                 @toggle-visibility="togglePostVisibility"
                 @delete-post="confirmDeletePost"
               />
@@ -76,6 +78,8 @@
                 @change-page="handleReplyPageChange"
                 @change-page-size="handleReplyPageSizeChange"
                 @view-post="goToPost"
+                @approve-reply="approveReply"
+                @reject-reply="rejectReply"
                 @toggle-visibility="toggleReplyVisibility"
                 @delete-reply="confirmDeleteReply"
               />
@@ -246,8 +250,12 @@ const {
   toggleAdminStatus,
   togglePostVisibility,
   confirmDeletePost,
+  approvePost,
+  rejectPost,
   toggleReplyVisibility,
   confirmDeleteReply,
+  approveReply,
+  rejectReply,
   openBanPrompt,
   handleUnbanUser,
   submitGrantTitle,

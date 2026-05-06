@@ -12,4 +12,9 @@ public interface KnowledgeIngestionService {
      * 将候选知识入库到 MySQL，并同步写入 Qdrant。
      */
     KnowledgeQaTrace ingestCandidate(Long adminUserId, KnowledgeExtractCandidate candidate);
+
+    /**
+     * 将管理员手动录入的知识同步到 Qdrant。
+     */
+    KnowledgeQaTrace ingestManualKnowledge(KnowledgeQaTrace trace);
 }

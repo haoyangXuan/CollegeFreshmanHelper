@@ -32,6 +32,14 @@ export function updateAdminPostVisibility(postId, payload) {
   return http.post(`/api/admin/posts/${postId}/visibility`, payload)
 }
 
+export function approveAdminPost(postId) {
+  return http.post(`/api/admin/posts/${postId}/approve`)
+}
+
+export function rejectAdminPost(postId, payload) {
+  return http.post(`/api/admin/posts/${postId}/reject`, payload)
+}
+
 export function fetchAdminReplies(params) {
   return http.get('/api/admin/replies/page', { params })
 }
@@ -42,6 +50,14 @@ export function deleteAdminReply(replyId, payload) {
 
 export function updateAdminReplyVisibility(replyId, payload) {
   return http.post(`/api/admin/replies/${replyId}/visibility`, payload)
+}
+
+export function approveAdminReply(replyId) {
+  return http.post(`/api/admin/replies/${replyId}/approve`)
+}
+
+export function rejectAdminReply(replyId, payload) {
+  return http.post(`/api/admin/replies/${replyId}/reject`, payload)
 }
 
 export function fetchTitles() {

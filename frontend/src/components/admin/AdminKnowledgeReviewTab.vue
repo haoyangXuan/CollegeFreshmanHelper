@@ -91,55 +91,7 @@
     </div>
 
     <div class="rounded-[24px] border border-slate-100 bg-white p-5 shadow-soft">
-      <div class="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
-        <div class="text-sm text-slate-500">
-          第 {{ pagination.pageNum }} 页，每页 {{ pagination.pageSize }} 条，共 {{ total }} 条
-        </div>
-        <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-          <div class="flex items-center gap-2 text-sm text-slate-500">
-            <span>每页条数</span>
-            <el-select
-              :model-value="pagination.pageSize"
-              class="!w-28"
-              @change="$emit('change-page-size', $event)"
-            >
-              <el-option label="5 条" :value="5" />
-              <el-option label="10 条" :value="10" />
-              <el-option label="20 条" :value="20" />
-              <el-option label="50 条" :value="50" />
-            </el-select>
-          </div>
-          <div class="flex items-center gap-2">
-            <el-button
-              size="small"
-              class="!border-brand/15 !text-brand"
-              :disabled="pagination.pageNum <= 1"
-              @click="$emit('change-page', pagination.pageNum - 1)"
-            >
-              上一页
-            </el-button>
-            <el-button
-              v-for="page in pageNumbers"
-              :key="page"
-              size="small"
-              :type="page === pagination.pageNum ? 'danger' : 'default'"
-              :plain="page === pagination.pageNum"
-              class="!min-w-10"
-              @click="$emit('change-page', page)"
-            >
-              {{ page }}
-            </el-button>
-            <el-button
-              size="small"
-              class="!border-brand/15 !text-brand"
-              :disabled="pagination.pageNum >= totalPages"
-              @click="$emit('change-page', pagination.pageNum + 1)"
-            >
-              下一页
-            </el-button>
-          </div>
-        </div>
-      </div>
+      <AdminPagination :total="total" :pagination="pagination" @change-page="$emit('change-page', $event)" @change-page-size="$emit('change-page-size', $event)" />
     </div>
 
     <el-dialog v-model="editorVisible" width="840px" title="审核知识草稿" destroy-on-close>
@@ -200,7 +152,8 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { reactive, ref } from 'vue'
+import AdminPagination from './AdminPagination.vue'
 
 const props = defineProps({
   total: { type: Number, default: 0 },
@@ -226,20 +179,6 @@ const emit = defineEmits([
 
 const editorVisible = ref(false)
 const editorForm = ref(null)
-
-const totalPages = computed(() => Math.max(1, Math.ceil((props.total || 0) / (props.pagination.pageSize || 10))))
-
-const pageNumbers = computed(() => {
-  const current = Number(props.pagination.pageNum || 1)
-  const total = totalPages.value
-  if (total <= 5) {
-    return Array.from({ length: total }, (_, index) => index + 1)
-  }
-  let start = Math.max(1, current - 2)
-  let end = Math.min(total, start + 4)
-  start = Math.max(1, end - 4)
-  return Array.from({ length: end - start + 1 }, (_, index) => start + index)
-})
 
 function preview(content) {
   const value = String(content || '').trim()

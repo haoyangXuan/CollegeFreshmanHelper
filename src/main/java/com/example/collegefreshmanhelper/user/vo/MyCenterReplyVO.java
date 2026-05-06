@@ -19,5 +19,6 @@ public class MyCenterReplyVO {
     private Integer childCount;
     private Integer status;
     private Integer visibility;
+    private String auditReason;
     private LocalDateTime createdAt;
 }

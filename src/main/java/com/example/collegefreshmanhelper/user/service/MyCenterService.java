@@ -9,6 +9,7 @@ import com.example.collegefreshmanhelper.user.vo.MyCenterLikedItemVO;
 import com.example.collegefreshmanhelper.user.vo.MyCenterPostVO;
 import com.example.collegefreshmanhelper.user.vo.MyCenterReplyVO;
 import com.example.collegefreshmanhelper.user.vo.MyCenterSummaryVO;
+import org.springframework.web.multipart.MultipartFile;
 
 public interface MyCenterService {
 
@@ -27,4 +28,6 @@ public interface MyCenterService {
     MyCenterSummaryVO updateProfile(Long currentUserId, UserProfileUpdateRequest request);
 
     MyCenterSummaryVO updateAvatar(Long currentUserId, UserAvatarUpdateRequest request);
+
+    MyCenterSummaryVO uploadAvatar(Long currentUserId, MultipartFile avatarFile);
 }

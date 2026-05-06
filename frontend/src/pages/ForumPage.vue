@@ -149,25 +149,25 @@
           </div>
         </div>
 
-        <aside ref="composerRef" class="xl:sticky xl:top-[104px] xl:self-start">
-          <div class="space-y-4">
-            <div class="rounded-[26px] border border-brand/10 bg-white p-5 shadow-soft">
+        <aside ref="composerRef" class="xl:sticky xl:top-24 xl:self-start">
+          <div class="space-y-3 xl:max-h-[calc(100vh-120px)] xl:overflow-y-auto xl:pr-1">
+            <div class="rounded-[26px] border border-brand/10 bg-white p-4 shadow-soft">
               <div class="text-xs font-bold uppercase tracking-[0.3em] text-brand">Post Tips</div>
-              <h3 class="mt-2 text-[22px] font-bold text-slate-900">发帖建议</h3>
-              <div class="mt-3 space-y-2 text-[13px] leading-6 text-slate-500">
+              <h3 class="mt-2 text-[20px] font-bold text-slate-900">发帖建议</h3>
+              <div class="mt-2.5 space-y-1.5 text-[12px] leading-5 text-slate-500">
                 <p>标题尽量点明场景，例如“军训鞋垫需要自备吗”。</p>
-                <p>正文先写背景，再写困惑，老生更容易给到有效建议。</p>
-                <p>如果问题只属于单一主题，优先选择一个明确标签。</p>
+                <p>正文先写背景和困惑，老生更容易给到有效建议。</p>
+                <p>问题只属于单一主题时，优先选择一个明确标签。</p>
               </div>
             </div>
 
-            <div class="rounded-[26px] border border-brand/10 bg-white p-5 shadow-soft">
+            <div class="rounded-[26px] border border-brand/10 bg-white p-4 shadow-soft">
               <div>
                 <div class="text-xs font-bold uppercase tracking-[0.3em] text-brand">Create Post</div>
-                <h3 class="mt-2 text-[22px] font-bold text-slate-900">发布新帖</h3>
+                <h3 class="mt-2 text-[20px] font-bold text-slate-900">发布新帖</h3>
               </div>
 
-              <div v-if="currentUser" class="mt-4 space-y-3">
+              <div v-if="currentUser" class="mt-3 space-y-2.5">
                 <el-input v-model="postForm.title" placeholder="帖子标题" maxlength="120" />
                 <el-select v-model="postForm.tags" placeholder="选择帖子标签" class="w-full">
                   <el-option v-for="tag in tagOptions" :key="tag" :label="tag" :value="tag" />
@@ -175,10 +175,46 @@
                 <el-input
                   v-model="postForm.content"
                   type="textarea"
-                  :rows="5"
+                  :rows="4"
                   resize="none"
                   placeholder="把你的问题或经验写清楚，进入详情页后大家会围绕主楼继续回复。"
                 />
+                <el-upload
+                  class="w-full"
+                  drag
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  :auto-upload="false"
+                  :show-file-list="false"
+                  :disabled="submittingPost || uploadingImageCount > 0 || uploadedImages.length >= MAX_POST_IMAGE_COUNT"
+                  :on-change="handlePostImageChange"
+                >
+                  <div class="px-5 py-4 text-center text-sm leading-5 text-slate-500">
+                    上传帖子图片
+                    <div class="mt-1 text-xs leading-5 text-slate-400">支持 JPG、PNG、WEBP；单帖最多 {{ MAX_POST_IMAGE_COUNT }} 张，单图不超过 5MB</div>
+                  </div>
+                </el-upload>
+                <div v-if="uploadedImages.length || uploadingImageCount > 0" class="rounded-[18px] bg-slate-50 p-3">
+                  <div class="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                    已选图片 {{ uploadedImages.length }}/{{ MAX_POST_IMAGE_COUNT }}
+                    <span v-if="uploadingImageCount > 0"> · 正在上传 {{ uploadingImageCount }} 张</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-3">
+                    <div
+                      v-for="image in uploadedImages"
+                      :key="image.uploadId"
+                      class="overflow-hidden rounded-[18px] border border-slate-100 bg-white"
+                    >
+                      <div class="aspect-square overflow-hidden bg-slate-100">
+                        <img :src="image.imageUrl" alt="post-image" class="h-full w-full object-cover" />
+                      </div>
+                      <div class="flex items-center justify-between px-3 py-2 text-xs text-slate-500">
+                        <span>{{ formatImageSize(image.fileSize) }}</span>
+                        <button type="button" class="font-semibold text-rose-600" @click="removeUploadedImage(image)">移除</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 <el-button type="danger" class="!h-11 !w-full !border-brand !bg-brand !font-semibold hover:!bg-brand-dark" :loading="submittingPost" @click="submitPost">
                   立即发布
                 </el-button>
@@ -203,7 +239,7 @@ import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import MainLayout from '../layouts/MainLayout.vue'
-import { createPost, fetchPostPage, likePost, unlikePost } from '../api/forum'
+import { createPost, deleteTempPostImage, fetchPostPage, likePost, unlikePost, uploadTempPostImage } from '../api/forum'
 import { useAppShell } from '../stores/appShell'
 import { titleBadgeClass } from '../utils/titleBadge'
 
@@ -228,6 +264,10 @@ const currentRequestToken = ref(0)
 const restoringFeed = ref(false)
 const savedScrollY = ref(0)
 let loadMoreObserver = null
+const MAX_POST_IMAGE_COUNT = 6
+const CLIENT_COMPRESS_MAX_DIMENSION = 1600
+const CLIENT_COMPRESS_TARGET_BYTES = 1.2 * 1024 * 1024
+const CLIENT_COMPRESS_TRIGGER_BYTES = 1.5 * 1024 * 1024
 const tagOptions = ['宿舍', '学习', '食堂', '军训', '其他']
 const categoryTabs = [
   { label: '全部帖子', value: 'all' },
@@ -242,6 +282,8 @@ const postForm = reactive({
   tags: '',
   content: ''
 })
+const uploadedImages = ref([])
+const uploadingImageCount = ref(0)
 
 function fallbackInitial(value) {
   return String(value || '友').slice(0, 1)
@@ -259,6 +301,90 @@ function formatDateTime(value) {
 
 function scrollToComposer() {
   composerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function formatImageSize(bytes) {
+  const size = Number(bytes || 0)
+  if (size <= 0) return '0 KB'
+  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function loadImageElement(file) {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file)
+    const image = new Image()
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl)
+      resolve(image)
+    }
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl)
+      reject(new Error('图片读取失败'))
+    }
+    image.src = objectUrl
+  })
+}
+
+function canvasToBlob(canvas, mimeType, quality) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        reject(new Error('图片压缩失败'))
+        return
+      }
+      resolve(blob)
+    }, mimeType, quality)
+  })
+}
+
+function replaceFileExtension(filename, extension) {
+  const baseName = filename.includes('.') ? filename.substring(0, filename.lastIndexOf('.')) : filename
+  return `${baseName}.${extension}`
+}
+
+async function compressPostImageBeforeUpload(file) {
+  const image = await loadImageElement(file)
+  const maxSide = Math.max(image.width, image.height)
+  const requiresResize = maxSide > CLIENT_COMPRESS_MAX_DIMENSION
+  const requiresCompression = file.size > CLIENT_COMPRESS_TRIGGER_BYTES || requiresResize
+  if (!requiresCompression) {
+    return file
+  }
+
+  const scale = requiresResize ? CLIENT_COMPRESS_MAX_DIMENSION / maxSide : 1
+  const targetWidth = Math.max(1, Math.round(image.width * scale))
+  const targetHeight = Math.max(1, Math.round(image.height * scale))
+  const canvas = document.createElement('canvas')
+  canvas.width = targetWidth
+  canvas.height = targetHeight
+  const context = canvas.getContext('2d')
+  if (!context) {
+    throw new Error('浏览器不支持图片压缩')
+  }
+  context.drawImage(image, 0, 0, targetWidth, targetHeight)
+
+  const outputMimeType = file.type === 'image/png' ? 'image/png' : file.type === 'image/webp' ? 'image/webp' : 'image/jpeg'
+  const qualityCandidates = outputMimeType === 'image/png' ? [undefined] : [0.82, 0.74, 0.66]
+  let outputBlob = null
+  for (const quality of qualityCandidates) {
+    const blob = await canvasToBlob(canvas, outputMimeType, quality)
+    outputBlob = blob
+    if (blob.size <= CLIENT_COMPRESS_TARGET_BYTES) {
+      break
+    }
+  }
+  if (!outputBlob) {
+    return file
+  }
+  if (outputBlob.size >= file.size && !requiresResize) {
+    return file
+  }
+  const extension = outputMimeType === 'image/png' ? 'png' : outputMimeType === 'image/webp' ? 'webp' : 'jpg'
+  return new File([outputBlob], replaceFileExtension(file.name, extension), {
+    type: outputMimeType,
+    lastModified: Date.now()
+  })
 }
 
 function goToPost(postId) {
@@ -430,9 +556,50 @@ async function togglePostLike(post) {
   }
 }
 
+async function handlePostImageChange(uploadFile) {
+  const rawFile = uploadFile?.raw
+  if (!rawFile) return
+  if (uploadedImages.value.length + uploadingImageCount.value >= MAX_POST_IMAGE_COUNT) {
+    ElMessage.warning(`单帖最多上传 ${MAX_POST_IMAGE_COUNT} 张图片`)
+    return
+  }
+  uploadingImageCount.value += 1
+  try {
+    const compressedFile = await compressPostImageBeforeUpload(rawFile)
+    const formData = new FormData()
+    formData.append('image', compressedFile)
+    const uploaded = await uploadTempPostImage(formData)
+    uploadedImages.value.push(uploaded)
+  } catch (error) {
+    ElMessage.error(error.message)
+  } finally {
+    uploadingImageCount.value = Math.max(0, uploadingImageCount.value - 1)
+  }
+}
+
+async function removeUploadedImage(image) {
+  try {
+    await deleteTempPostImage(image.uploadId)
+    uploadedImages.value = uploadedImages.value.filter((item) => item.uploadId !== image.uploadId)
+  } catch (error) {
+    ElMessage.error(error.message || '删除图片失败')
+  }
+}
+
+function resetComposer() {
+  postForm.title = ''
+  postForm.tags = ''
+  postForm.content = ''
+  uploadedImages.value = []
+}
+
 async function submitPost() {
   if (!currentUser.value) {
     openAuth('login')
+    return
+  }
+  if (uploadingImageCount.value > 0) {
+    ElMessage.warning('图片仍在上传，请稍后再发帖')
     return
   }
   submittingPost.value = true
@@ -440,16 +607,27 @@ async function submitPost() {
     const post = await createPost({
       title: postForm.title.trim(),
       tags: postForm.tags,
-      content: `<p>${postForm.content.trim()}</p>`
+      content: `<p>${postForm.content.trim()}</p>`,
+      imageUploadIds: uploadedImages.value.map((item) => item.uploadId)
     })
-    postForm.title = ''
-    postForm.tags = ''
-    postForm.content = ''
-    ElMessage.success(`帖子已发布：${post.title}`)
-    selectedCategory.value = 'all'
-    sortType.value = 'latest'
-    await resetPostFeed()
-    goToPost(post.id)
+    resetComposer()
+    if (post.status === 1) {
+      ElMessage.success(`帖子已发布：${post.title}`)
+      selectedCategory.value = 'all'
+      sortType.value = 'latest'
+      await resetPostFeed()
+      goToPost(post.id)
+      return
+    }
+    if (post.status === 0) {
+      ElMessage.warning('帖子已提交，正在审核中')
+      return
+    }
+    if (post.status === 2) {
+      ElMessage.error('内容违规')
+      return
+    }
+    ElMessage.success('帖子已提交')
   } catch (error) {
     ElMessage.error(error.message)
   } finally {

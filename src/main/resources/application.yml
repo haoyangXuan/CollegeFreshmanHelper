@@ -54,6 +54,27 @@ management:
     health:
       show-details: when_authorized
 
+moderation:
+  aliyun:
+    enabled: true
+    endpoint: green-cip.cn-shanghai.aliyuncs.com
+    service: comment_detection
+    read-timeout-millis: 3000
+    fallback-to-review-on-error: true
+    reject-labels:
+      - porn
+      - terrorism
+      - politics
+      - abuse
+      - ad
+      - flood
+      - contraband
+    image:
+      enabled: false
+      service: baselineCheck
+      read-timeout-millis: 5000
+      fallback-to-review-on-error: true
+
 rag:
   bailian:
     enabled: true
@@ -71,3 +92,20 @@ rag:
     collection-name: freshman_qa
     search-limit: 8
     score-threshold: 0.55
+
+storage:
+  aliyun:
+    oss:
+      enabled: false
+      region-id: cn-beijing
+      avatar-prefix: avatars
+      avatar-max-size-bytes: 2097152
+      post-image-temp-prefix: post-images/temp
+      post-image-published-prefix: post-images/published
+      post-image-max-size-bytes: 5242880
+      post-image-max-count-per-post: 6
+      post-image-daily-limit: 30
+      post-image-upload-rate-limit-count: 6
+      post-image-upload-rate-limit-window-seconds: 60
+      post-image-temp-expire-hours: 24
+      post-image-cleanup-cron: "0 0 * * * ?"

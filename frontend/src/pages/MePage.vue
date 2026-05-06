@@ -214,12 +214,24 @@
 
     <el-dialog v-model="avatarDialogVisible" width="520px" title="修改头像">
       <div class="space-y-4">
-        <div v-if="avatarForm.avatarUrl" class="mx-auto h-24 w-24 overflow-hidden rounded-full border border-slate-100 shadow-soft">
-          <img :src="avatarForm.avatarUrl" alt="avatar-preview" class="h-full w-full object-cover" />
+        <div v-if="avatarForm.previewUrl" class="mx-auto h-24 w-24 overflow-hidden rounded-full border border-slate-100 shadow-soft">
+          <img :src="avatarForm.previewUrl" alt="avatar-preview" class="h-full w-full object-cover" />
         </div>
-        <el-input v-model="avatarForm.avatarUrl" placeholder="请输入头像图片 URL" />
+        <el-upload
+          class="w-full"
+          drag
+          :auto-upload="false"
+          :show-file-list="false"
+          accept="image/jpeg,image/png,image/webp,image/gif"
+          :on-change="handleAvatarFileChange"
+        >
+          <div class="px-6 py-6 text-center text-sm leading-7 text-slate-500">
+            点击或拖拽上传头像
+            <div class="text-xs text-slate-400">支持 JPG、PNG、WEBP、GIF，大小不超过 2MB</div>
+          </div>
+        </el-upload>
         <p class="text-sm leading-6 text-slate-500">
-          当前版本先走头像地址更新，后续接入 OSS 直传后可替换为真正的上传流程。
+          头像文件会先上传到后端，再由后端转存到阿里云 OSS。
         </p>
         <el-button
           type="danger"
@@ -272,6 +284,7 @@ const {
   goToPost,
   openProfileDialog,
   openAvatarDialog,
+  handleAvatarFileChange,
   loadLikeDetails,
   reloadAll,
   confirmDeleteMyPost,

@@ -1,6 +1,8 @@
 package com.example.collegefreshmanhelper.forum.controller;
 
 import cn.dev33.satoken.annotation.SaCheckLogin;
+import com.example.collegefreshmanhelper.common.annotation.RateLimit;
+import com.example.collegefreshmanhelper.common.enums.RateLimitTarget;
 import com.example.collegefreshmanhelper.common.model.ApiResponse;
 import com.example.collegefreshmanhelper.common.util.LoginUserContext;
 import com.example.collegefreshmanhelper.forum.dto.ForumReplyCreateRequest;
@@ -30,6 +32,7 @@ public class ForumReplyController {
     private final ForumLikeService forumLikeService;
 
     @SaCheckLogin
+    @RateLimit(key = "forum:reply:create", windowSeconds = 60, maxRequests = 8, target = RateLimitTarget.USER, message = "回复过于频繁，请稍后再试")
     @PostMapping
     public ApiResponse<ForumReply> createReply(
             @PathVariable Long postId,
@@ -46,18 +49,21 @@ public class ForumReplyController {
         return ApiResponse.success();
     }
 
+    @RateLimit(key = "forum:reply:list", windowSeconds = 10, maxRequests = 40, target = RateLimitTarget.AUTO, message = "浏览过于频繁，请稍后再试")
     @GetMapping
     public ApiResponse<List<ForumReplyThreadVO>> listReplies(@PathVariable Long postId) {
         return ApiResponse.success(forumReplyService.listPublishedRepliesByPostId(postId, LoginUserContext.getCurrentUserIdOrNull()));
     }
 
     @SaCheckLogin
+    @RateLimit(key = "forum:reply:like", windowSeconds = 10, maxRequests = 20, target = RateLimitTarget.USER, message = "点赞操作过于频繁，请稍后再试")
     @PostMapping("/{replyId}/like")
     public ApiResponse<LikeToggleVO> likeReply(@PathVariable Long replyId) {
         return ApiResponse.success(forumLikeService.likeReply(replyId, LoginUserContext.getCurrentUserId()));
     }
 
     @SaCheckLogin
+    @RateLimit(key = "forum:reply:like", windowSeconds = 10, maxRequests = 20, target = RateLimitTarget.USER, message = "点赞操作过于频繁，请稍后再试")
     @DeleteMapping("/{replyId}/like")
     public ApiResponse<LikeToggleVO> unlikeReply(@PathVariable Long replyId) {
         return ApiResponse.success(forumLikeService.unlikeReply(replyId, LoginUserContext.getCurrentUserId()));

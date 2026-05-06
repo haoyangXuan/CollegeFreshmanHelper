@@ -11,6 +11,9 @@
             <span v-if="reply.replyToUserNickname" class="font-semibold text-brand">回复 {{ reply.replyToUserNickname }}：</span>
             {{ reply.contentPreview || '暂无回复内容。' }}
           </div>
+          <div v-if="reply.auditReason" class="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-800">
+            审核原因：{{ reply.auditReason }}
+          </div>
         </div>
         <div class="flex flex-wrap gap-2">
           <el-button class="!border-brand/15 !text-brand" @click="$emit('view-post', reply.postId)">去原帖</el-button>
