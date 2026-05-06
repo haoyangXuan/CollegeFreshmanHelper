@@ -42,7 +42,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         if (StringUtils.hasText(keyword)) {
             String trimmedKeyword = keyword.trim();
             query.and(wrapper -> {
-                wrapper.like(SysUser::getUsername, trimmedKeyword)
+                wrapper.like(SysUser::getEmail, trimmedKeyword)
                         .or()
                         .like(SysUser::getNickname, trimmedKeyword);
                 if (trimmedKeyword.chars().allMatch(Character::isDigit)) {
@@ -74,11 +74,14 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SysUser createAdminUser(Long adminUserId, AdminCreateAdminRequest request) {
-        if (userService.findByUsername(request.getUsername().trim()) != null) {
-            throw new BusinessException("管理员账号已存在");
+        String email = normalizeEmail(request.getEmail());
+        if (userService.findByEmail(email) != null) {
+            throw new BusinessException("管理员邮箱已存在");
         }
         SysUser user = new SysUser();
-        user.setUsername(request.getUsername().trim());
+        user.setUsername(email);
+        user.setEmail(email);
+        user.setEmailVerified(1);
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setNickname(request.getNickname().trim());
         user.setGender(0);
@@ -91,7 +94,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         UserStats stats = new UserStats();
         stats.setUserId(user.getId());
         userStatsService.save(stats);
-        adminOperationLogService.record(adminUserId, 1, user.getId(), "CREATE_ADMIN_USER", null, copyUser(user), "创建管理员账号");
+        adminOperationLogService.record(adminUserId, 1, user.getId(), "CREATE_ADMIN_USER", null, copyUser(user), "创建管理员邮箱账号");
         return user;
     }
 
@@ -167,7 +170,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private AdminUserSummaryVO toSummaryVO(SysUser user, UserStats stats) {
         AdminUserSummaryVO vo = new AdminUserSummaryVO();
         vo.setId(user.getId());
-        vo.setUsername(user.getUsername());
+        vo.setEmail(user.getEmail());
         vo.setNickname(user.getNickname());
         vo.setAvatarUrl(user.getAvatarUrl());
         vo.setRole(user.getRole());
@@ -187,7 +190,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     private AdminUserDetailVO toDetailVO(SysUser user, UserStats stats) {
         AdminUserDetailVO vo = new AdminUserDetailVO();
         vo.setId(user.getId());
-        vo.setUsername(user.getUsername());
+        vo.setEmail(user.getEmail());
         vo.setNickname(user.getNickname());
         vo.setAvatarUrl(user.getAvatarUrl());
         vo.setRole(user.getRole());
@@ -219,6 +222,7 @@ public class AdminUserServiceImpl implements AdminUserService {
         SysUser target = new SysUser();
         target.setId(source.getId());
         target.setUsername(source.getUsername());
+        target.setEmail(source.getEmail());
         target.setNickname(source.getNickname());
         target.setRole(source.getRole());
         target.setStatus(source.getStatus());
@@ -226,5 +230,9 @@ public class AdminUserServiceImpl implements AdminUserService {
         target.setBanExpireAt(source.getBanExpireAt());
         target.setDeleted(source.getDeleted());
         return target;
+    }
+
+    private String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase();
     }
 }

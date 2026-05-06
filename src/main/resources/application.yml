@@ -54,6 +54,16 @@ management:
     health:
       show-details: when_authorized
 
+auth:
+  register-code:
+    subject: 河北工程大学新生入学帮助系统邮箱验证码（个人学习使用，非官方）
+    expire-minutes: 10
+    resend-cooldown-seconds: 60
+    email-daily-limit: 10
+    ip-hourly-limit: 30
+    block-hours: 24
+    from-address: ${MAIL_FROM_ADDRESS:${MAIL_USERNAME:}}
+
 moderation:
   aliyun:
     enabled: true

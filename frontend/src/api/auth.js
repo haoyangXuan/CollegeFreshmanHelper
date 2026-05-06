@@ -1,5 +1,9 @@
 import http from './http'
 
+export function sendRegisterCode(payload) {
+  return http.post('/api/auth/register/code', payload)
+}
+
 export function register(payload) {
   return http.post('/api/auth/register', payload)
 }

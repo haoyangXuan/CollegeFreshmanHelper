@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 public class AdminUserSummaryVO {
 
     private Long id;
-    private String username;
+    private String email;
     private String nickname;
     private String avatarUrl;
     private Integer role;

@@ -44,6 +44,18 @@ export function fetchAdminReplies(params) {
   return http.get('/api/admin/replies/page', { params })
 }
 
+export function fetchAdminReports(params) {
+  return http.get('/api/admin/reports/page', { params })
+}
+
+export function resolveAdminReport(reportId, payload) {
+  return http.post(`/api/admin/reports/${reportId}/resolve`, payload)
+}
+
+export function dismissAdminReport(reportId, payload) {
+  return http.post(`/api/admin/reports/${reportId}/dismiss`, payload)
+}
+
 export function deleteAdminReply(replyId, payload) {
   return http.post(`/api/admin/replies/${replyId}/delete`, payload)
 }
@@ -110,6 +122,14 @@ export function approveKnowledgeCandidate(candidateId) {
 
 export function rejectKnowledgeCandidate(candidateId, payload) {
   return http.post(`/api/admin/knowledge/candidates/${candidateId}/reject`, payload)
+}
+
+export function fetchAdminFeatureSwitches() {
+  return http.get('/api/admin/system/features')
+}
+
+export function updateAdminFeatureSwitch(featureKey, payload) {
+  return http.put(`/api/admin/system/features/${featureKey}`, payload)
 }
 
 export function fetchAdminLogs(params) {

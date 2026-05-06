@@ -8,8 +8,10 @@ import com.example.collegefreshmanhelper.admin.vo.AdminReplyVO;
 import com.example.collegefreshmanhelper.common.model.PageResult;
 import com.example.collegefreshmanhelper.common.exception.BusinessException;
 import com.example.collegefreshmanhelper.forum.entity.ForumPost;
+import com.example.collegefreshmanhelper.forum.entity.ForumPostImage;
 import com.example.collegefreshmanhelper.forum.entity.ForumReply;
 import com.example.collegefreshmanhelper.forum.service.ForumPostService;
+import com.example.collegefreshmanhelper.forum.service.PostImageStorageService;
 import com.example.collegefreshmanhelper.forum.service.impl.ForumPostImageServiceImpl;
 import com.example.collegefreshmanhelper.forum.service.ForumReplyService;
 import com.example.collegefreshmanhelper.user.entity.SysUser;
@@ -17,6 +19,8 @@ import com.example.collegefreshmanhelper.user.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 
 import java.util.Collections;
@@ -33,6 +37,7 @@ public class AdminContentServiceImpl implements AdminContentService {
 
     private final ForumPostService forumPostService;
     private final ForumPostImageServiceImpl forumPostImageService;
+    private final PostImageStorageService postImageStorageService;
     private final ForumReplyService forumReplyService;
     private final UserService userService;
     private final AdminOperationLogService adminOperationLogService;
@@ -152,6 +157,7 @@ public class AdminContentServiceImpl implements AdminContentService {
             throw new BusinessException("帖子不存在");
         }
         ForumPost before = copyPost(post);
+        List<String> imageObjectKeys = listPostImageObjectKeys(postId);
         // “删除帖子”和“隐藏帖子”需要明确区分：
         // 1. 隐藏帖子：仅调整可见性/状态，后台仍可继续管理。
         // 2. 删除帖子：打 deleted 标记，并同步删除其下回复，确保帖子真正退出业务数据集。
@@ -179,6 +185,12 @@ public class AdminContentServiceImpl implements AdminContentService {
                     .set(ForumReply::getManualDeleteReason, reason)
                     .update();
         }
+        forumPostImageService.lambdaUpdate()
+                .eq(ForumPostImage::getPostId, postId)
+                .eq(ForumPostImage::getDeleted, 0)
+                .set(ForumPostImage::getDeleted, 1)
+                .update();
+        schedulePostImageDeletionAfterCommit(imageObjectKeys);
         post.setDeleted(1);
         post.setOperatorAdminId(adminUserId);
         post.setManualDeleteReason(reason);
@@ -282,7 +294,10 @@ public class AdminContentServiceImpl implements AdminContentService {
     }
 
     /**
-     * 将评论驳回并记录原因，便于用户和管理员回看审核结论。
+     * 仅允许驳回“审核中”的评论。
+     *
+     * <p>后台页面会隐藏非待审核评论的“驳回评论”按钮，但这里仍保留后端校验，
+     * 防止绕过前端直接调用接口，把已发布或已处理的评论再次驳回。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -290,6 +305,9 @@ public class AdminContentServiceImpl implements AdminContentService {
         ForumReply reply = forumReplyService.getById(replyId);
         if (reply == null || Integer.valueOf(1).equals(reply.getDeleted())) {
             throw new BusinessException("回复不存在");
+        }
+        if (!Integer.valueOf(0).equals(reply.getStatus())) {
+            throw new BusinessException("只有待审核的评论才能驳回");
         }
         ForumReply before = copyReply(reply);
         reply.setStatus(2);
@@ -382,7 +400,7 @@ public class AdminContentServiceImpl implements AdminContentService {
         return userService.lambdaQuery()
                 .eq(SysUser::getDeleted, 0)
                 .and(wrapper -> {
-                    wrapper.like(SysUser::getUsername, keyword)
+                    wrapper.like(SysUser::getEmail, keyword)
                             .or()
                             .like(SysUser::getNickname, keyword);
                     if (keyword.chars().allMatch(Character::isDigit)) {
@@ -435,6 +453,37 @@ public class AdminContentServiceImpl implements AdminContentService {
         vo.setManualDeleteReason(post.getManualDeleteReason());
         vo.setCreatedAt(post.getCreatedAt());
         return vo;
+    }
+
+    private List<String> listPostImageObjectKeys(Long postId) {
+        return forumPostImageService.lambdaQuery()
+                .eq(ForumPostImage::getPostId, postId)
+                .eq(ForumPostImage::getDeleted, 0)
+                .list()
+                .stream()
+                .map(ForumPostImage::getObjectKey)
+                .filter(java.util.Objects::nonNull)
+                .filter(key -> !key.isBlank())
+                .toList();
+    }
+
+    /**
+     * 正式图片对象在事务提交后再删除，避免后台删帖事务回滚时丢失原始文件。
+     */
+    private void schedulePostImageDeletionAfterCommit(List<String> objectKeys) {
+        if (objectKeys == null || objectKeys.isEmpty()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            objectKeys.forEach(postImageStorageService::deleteObjectQuietly);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                objectKeys.forEach(postImageStorageService::deleteObjectQuietly);
+            }
+        });
     }
 
     private AdminReplyVO toReplyVO(ForumReply reply, Map<Long, ForumPost> postMap, Map<Long, SysUser> userMap) {

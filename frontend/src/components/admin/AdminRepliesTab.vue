@@ -60,7 +60,7 @@
           <el-button v-if="reply.status !== 1" class="!border-emerald-200 !text-emerald-700" @click="$emit('approve-reply', reply)">
             审核通过
           </el-button>
-          <el-button v-if="reply.status !== 2" class="!border-amber-200 !text-amber-700" @click="$emit('reject-reply', reply)">
+          <el-button v-if="reply.status === 0" class="!border-amber-200 !text-amber-700" @click="$emit('reject-reply', reply)">
             驳回评论
           </el-button>
           <el-button class="!border-brand/15 !text-brand" @click="$emit('toggle-visibility', reply)">

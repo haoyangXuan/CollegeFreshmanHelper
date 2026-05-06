@@ -15,12 +15,32 @@
                 从报到、住宿、军训到论坛交流和后续智能问答，这里会把新生最常用的信息入口集中到一个地方。
               </p>
               <div class="mt-6 grid gap-3 sm:mt-8 sm:flex sm:flex-wrap sm:gap-4">
-                <RouterLink to="/forum" class="rounded-2xl bg-brand px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-brand-dark sm:px-7 sm:py-4 sm:text-base">
+                <RouterLink
+                  v-if="featureSwitches.forumEnabled"
+                  to="/forum"
+                  class="rounded-2xl bg-brand px-5 py-3 text-center text-sm font-semibold text-white transition hover:bg-brand-dark sm:px-7 sm:py-4 sm:text-base"
+                >
                   进入论坛交流
                 </RouterLink>
-                <RouterLink to="/assistant" class="rounded-2xl border border-brand/20 bg-white/80 px-5 py-3 text-center text-sm font-semibold text-brand transition hover:bg-brand/5 sm:px-7 sm:py-4 sm:text-base">
+                <span
+                  v-else
+                  class="rounded-2xl bg-slate-200 px-5 py-3 text-center text-sm font-semibold text-slate-500 sm:px-7 sm:py-4 sm:text-base"
+                >
+                  论坛交流已关闭
+                </span>
+                <RouterLink
+                  v-if="featureSwitches.assistantEnabled"
+                  to="/assistant"
+                  class="rounded-2xl border border-brand/20 bg-white/80 px-5 py-3 text-center text-sm font-semibold text-brand transition hover:bg-brand/5 sm:px-7 sm:py-4 sm:text-base"
+                >
                   去问问智能问答
                 </RouterLink>
+                <span
+                  v-else
+                  class="rounded-2xl border border-slate-200 bg-slate-100 px-5 py-3 text-center text-sm font-semibold text-slate-500 sm:px-7 sm:py-4 sm:text-base"
+                >
+                  智能问答已关闭
+                </span>
               </div>
               <div class="mt-8 grid gap-3 sm:mt-12 sm:gap-4 sm:grid-cols-3">
                 <div class="rounded-[22px] bg-white/80 p-4 shadow-soft ring-1 ring-white sm:rounded-[26px] sm:p-5">
@@ -63,9 +83,9 @@
               <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                 <div>
                   <div class="text-sm font-bold uppercase tracking-[0.28em] text-brand">University</div>
-                  <div class="mt-3 text-xl font-bold text-slate-900 sm:mt-4 sm:text-2xl">河北工程大学</div>
+                  <div class="mt-3 text-xl font-bold text-slate-900 sm:mt-4 sm:text-2xl">个人学习使用，非官方网站</div>
                 </div>
-                <span class="inline-flex w-fit rounded-full bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700">邯郸</span>
+                <span class="inline-flex w-fit rounded-full bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700"></span>
               </div>
               <div class="mt-3 text-sm leading-7 text-slate-500 sm:mt-4">
                 河北工程大学坐落于河北邯郸，是省重点骨干大学、省部共建高校，学科门类齐全，兼具工程特色与应用型人才培养优势。
@@ -81,4 +101,7 @@
 <script setup>
 import { RouterLink } from 'vue-router'
 import MainLayout from '../layouts/MainLayout.vue'
+import { useAppShell } from '../stores/appShell'
+
+const { featureSwitches } = useAppShell()
 </script>

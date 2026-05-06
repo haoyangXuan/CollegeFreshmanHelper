@@ -5,6 +5,7 @@ import com.example.collegefreshmanhelper.common.enums.RateLimitTarget;
 import com.example.collegefreshmanhelper.rag.dto.AssistantStreamAskRequest;
 import com.example.collegefreshmanhelper.rag.service.RagQueryService;
 import com.example.collegefreshmanhelper.rag.vo.AssistantStreamChunkVO;
+import com.example.collegefreshmanhelper.system.service.SystemFeatureSwitchService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -27,6 +28,7 @@ public class AssistantController {
 
     private final RagQueryService ragQueryService;
     private final ObjectMapper objectMapper;
+    private final SystemFeatureSwitchService systemFeatureSwitchService;
 
     /**
      * 处理按块输出的流式问答请求。
@@ -37,6 +39,7 @@ public class AssistantController {
             @Valid @RequestBody AssistantStreamAskRequest request,
             HttpServletResponse response
     ) {
+        systemFeatureSwitchService.assertAssistantEnabled();
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType("application/x-ndjson;charset=UTF-8");
         response.setHeader("Cache-Control", "no-cache");

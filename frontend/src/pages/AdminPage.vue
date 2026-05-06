@@ -4,14 +4,14 @@
       <div v-if="!currentUser" class="rounded-[32px] border border-brand/10 bg-white p-10 text-center shadow-soft">
         <div class="text-xs font-bold uppercase tracking-[0.35em] text-brand">Admin Console</div>
         <h1 class="mt-4 text-4xl font-bold text-slate-900">后台管理</h1>
-        <p class="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-500">登录管理员账号后，可进入后台进行账号治理、内容治理与运营操作。</p>
-        <el-button type="danger" class="!mt-8 !border-brand !bg-brand hover:!bg-brand-dark" @click="openAuth('login')">登录管理员账号</el-button>
+        <p class="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-500">登录管理员邮箱后，可进入后台进行用户治理、内容治理与运营操作。</p>
+        <el-button type="danger" class="!mt-8 !border-brand !bg-brand hover:!bg-brand-dark" @click="openAuth('login')">登录管理员邮箱</el-button>
       </div>
 
       <div v-else-if="!isAdmin" class="rounded-[32px] border border-brand/10 bg-white p-10 text-center shadow-soft">
         <div class="text-xs font-bold uppercase tracking-[0.35em] text-brand">Admin Console</div>
         <h1 class="mt-4 text-4xl font-bold text-slate-900">后台管理</h1>
-        <p class="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-500">当前账号不是管理员，无法访问后台管理能力。</p>
+        <p class="mx-auto mt-4 max-w-2xl text-sm leading-7 text-slate-500">当前邮箱不是管理员，无法访问后台管理能力。</p>
       </div>
 
       <div v-else class="space-y-6">
@@ -21,7 +21,7 @@
               <div class="text-xs font-bold uppercase tracking-[0.35em] text-brand">Admin Console</div>
               <h1 class="mt-4 text-4xl font-bold text-slate-900">后台管理</h1>
               <p class="mt-3 max-w-3xl text-sm leading-7 text-slate-500">
-                统一处理管理员账号、帖子与评论治理、用户封禁、头衔发放、知识库录入与日志追踪。
+                统一处理管理员、帖子与评论治理、用户封禁、头衔发放、知识库录入与日志追踪。
               </p>
             </div>
             <div class="flex flex-wrap gap-3">
@@ -33,7 +33,7 @@
 
         <div class="rounded-[32px] border border-slate-100 bg-white p-5 shadow-soft">
           <el-tabs v-model="activeTab" class="admin-tabs">
-            <el-tab-pane v-if="isSuperAdmin" label="管理员账号" name="admins">
+            <el-tab-pane v-if="isSuperAdmin" label="管理员" name="admins">
               <AdminAccountsTab
                 :form="adminCreateForm"
                 :filters="adminFilters"
@@ -44,6 +44,16 @@
                 @create-admin="submitCreateAdmin"
                 @reload="loadAdminAccounts"
                 @toggle-status="toggleAdminStatus"
+              />
+            </el-tab-pane>
+
+            <el-tab-pane v-if="isSuperAdmin" label="系统开关" name="feature-switches">
+              <AdminFeatureSwitchTab
+                :items="featureSwitchItems"
+                :loading="featureSwitchLoading"
+                :saving-key="featureSwitchSavingKey"
+                @reload="loadFeatureSwitches"
+                @save="saveFeatureSwitch"
               />
             </el-tab-pane>
 
@@ -85,6 +95,28 @@
               />
             </el-tab-pane>
 
+            <el-tab-pane label="举报处理" name="reports">
+              <AdminReportsTab
+                :total="reportTotal"
+                :pending-total="pendingReportTotal"
+                :filters="reportFilters"
+                :reports="contentReports"
+                :pagination="reportPagination"
+                :format-time="formatTime"
+                :target-type-label="targetTypeLabel"
+                :report-status-label="reportStatusLabel"
+                :report-reason-label="reportReasonLabel"
+                :report-handle-action-label="reportHandleActionLabel"
+                @reload="reloadAdminReportsFirstPage"
+                @change-page="handleReportPageChange"
+                @change-page-size="handleReportPageSizeChange"
+                @view-post="goToPost"
+                @hide-target="handleHideReportTarget"
+                @delete-target="handleDeleteReportTarget"
+                @dismiss-report="handleDismissReport"
+              />
+            </el-tab-pane>
+
             <el-tab-pane label="用户治理" name="users">
               <AdminUsersTab
                 :total="userTotal"
@@ -101,7 +133,7 @@
               />
             </el-tab-pane>
 
-            <el-tab-pane label="问题审核" name="knowledge-review">
+            <el-tab-pane label="知识库审核" name="knowledge-review">
               <AdminKnowledgeReviewTab
                 :total="knowledgeCandidateTotal"
                 :filters="knowledgeCandidateFilters"
@@ -176,26 +208,34 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import AdminAccountsTab from '../components/admin/AdminAccountsTab.vue'
+import AdminFeatureSwitchTab from '../components/admin/AdminFeatureSwitchTab.vue'
 import AdminKnowledgeOpsTab from '../components/admin/AdminKnowledgeOpsTab.vue'
 import AdminKnowledgeReviewTab from '../components/admin/AdminKnowledgeReviewTab.vue'
 import AdminLogsTab from '../components/admin/AdminLogsTab.vue'
 import AdminPostsTab from '../components/admin/AdminPostsTab.vue'
+import AdminReportsTab from '../components/admin/AdminReportsTab.vue'
 import AdminRepliesTab from '../components/admin/AdminRepliesTab.vue'
 import AdminTitlesTab from '../components/admin/AdminTitlesTab.vue'
 import AdminUsersTab from '../components/admin/AdminUsersTab.vue'
+import { fetchAdminFeatureSwitches, updateAdminFeatureSwitch } from '../api/admin'
 import { useAdminConsole } from '../composables/useAdminConsole'
 import MainLayout from '../layouts/MainLayout.vue'
 import { useAppShell } from '../stores/appShell'
 
-const { currentUser, ensureShellReady, openAuth } = useAppShell()
+const { currentUser, ensureShellReady, openAuth, refreshFeatureSwitches } = useAppShell()
+const featureSwitchItems = ref([])
+const featureSwitchLoading = ref(false)
+const featureSwitchSavingKey = ref('')
 const {
   activeTab,
   loading,
   adminAccounts,
   adminPosts,
   adminReplies,
+  contentReports,
   siteUsers,
   titleOptions,
   grantedTitles,
@@ -204,6 +244,8 @@ const {
   adminLogs,
   postTotal,
   replyTotal,
+  reportTotal,
+  pendingReportTotal,
   userTotal,
   knowledgeCandidateTotal,
   knowledgeTotal,
@@ -212,6 +254,7 @@ const {
   adminFilters,
   postFilters,
   replyFilters,
+  reportFilters,
   userFilters,
   knowledgeFilters,
   knowledgeCandidateFilters,
@@ -221,6 +264,7 @@ const {
   knowledgeForm,
   postPagination,
   replyPagination,
+  reportPagination,
   userPagination,
   titlePagination,
   logPagination,
@@ -231,6 +275,9 @@ const {
   adminRoleLabel,
   roleLabel,
   postStatusLabel,
+  reportStatusLabel,
+  reportReasonLabel,
+  reportHandleActionLabel,
   knowledgeStatusLabel,
   knowledgeCandidateStatusLabel,
   knowledgeCandidateSourceLabel,
@@ -241,6 +288,7 @@ const {
   loadAdminAccounts,
   loadAdminPosts,
   loadAdminReplies,
+  loadAdminReports,
   loadUserList,
   loadKnowledgeList,
   loadKnowledgeCandidates,
@@ -256,6 +304,9 @@ const {
   confirmDeleteReply,
   approveReply,
   rejectReply,
+  handleHideReportTarget,
+  handleDeleteReportTarget,
+  handleDismissReport,
   openBanPrompt,
   handleUnbanUser,
   submitGrantTitle,
@@ -268,6 +319,9 @@ const {
   handleReplyPageChange,
   handleReplyPageSizeChange,
   reloadAdminRepliesFirstPage,
+  handleReportPageChange,
+  handleReportPageSizeChange,
+  reloadAdminReportsFirstPage,
   handleUserPageChange,
   handleUserPageSizeChange,
   reloadUserListFirstPage,
@@ -290,12 +344,52 @@ const {
   handleRejectKnowledgeCandidate
 } = useAdminConsole({ currentUser })
 
+async function loadFeatureSwitches() {
+  if (!isSuperAdmin.value) return
+  featureSwitchLoading.value = true
+  try {
+    featureSwitchItems.value = await fetchAdminFeatureSwitches()
+  } catch (error) {
+    ElMessage.error(error.message)
+  } finally {
+    featureSwitchLoading.value = false
+  }
+}
+
+async function saveFeatureSwitch(payload) {
+  featureSwitchSavingKey.value = payload.featureKey
+  try {
+    await updateAdminFeatureSwitch(payload.featureKey, {
+      enabled: payload.enabled,
+      closeMessage: payload.closeMessage
+    })
+    ElMessage.success('系统开关已更新')
+    await Promise.all([loadFeatureSwitches(), refreshFeatureSwitches()])
+  } catch (error) {
+    ElMessage.error(error.message)
+  } finally {
+    featureSwitchSavingKey.value = ''
+  }
+}
+
 onMounted(async () => {
   await ensureShellReady()
   if (isAdmin.value) {
+    if (isSuperAdmin.value) {
+      await loadFeatureSwitches()
+    }
     await reloadCurrentTab()
   }
 })
+
+watch(
+  () => activeTab.value,
+  async (tab) => {
+    if (tab === 'feature-switches' && isSuperAdmin.value && !featureSwitchItems.value.length) {
+      await loadFeatureSwitches()
+    }
+  }
+)
 </script>
 
 <style scoped>

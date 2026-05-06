@@ -18,6 +18,7 @@
             <el-option label="帖子" :value="2" />
             <el-option label="评论" :value="3" />
             <el-option label="知识库" :value="4" />
+            <el-option label="举报单" :value="5" />
             <el-option label="头衔" :value="6" />
           </el-select>
           <el-input v-model="logFilters.operationType" clearable placeholder="操作类型，如 DELETE_POST" @keyup.enter="$emit('reload-logs')" />

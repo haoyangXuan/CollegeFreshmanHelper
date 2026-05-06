@@ -53,4 +53,12 @@ public class UserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
                 .eq(SysUser::getDeleted, 0)
                 .one();
     }
+
+    @Override
+    public SysUser findByEmail(String email) {
+        return lambdaQuery()
+                .eq(SysUser::getEmail, email)
+                .eq(SysUser::getDeleted, 0)
+                .one();
+    }
 }

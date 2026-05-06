@@ -11,25 +11,31 @@
             </p>
           </div>
 
-          <AssistantInputBox
-            :form="form"
-            :loading="loading"
-            @submit="submitQuestion"
-            @fill-example="fillExample"
-            @stop="stopStreaming"
-          />
+          <div v-if="!featureSwitches.assistantEnabled" class="rounded-[30px] border border-rose-100 bg-rose-50 px-6 py-7 text-sm leading-7 text-rose-700 shadow-soft sm:px-8">
+            {{ featureSwitches.assistantCloseMessage }}
+          </div>
 
-          <AssistantAnswerCard
-            v-if="result"
-            :question="lastQuestion"
-            :result="result"
-            :loading="loading"
-          />
+          <template v-else>
+            <AssistantInputBox
+              :form="form"
+              :loading="loading"
+              @submit="submitQuestion"
+              @fill-example="fillExample"
+              @stop="stopStreaming"
+            />
 
-          <AssistantSourceList
-            v-if="result"
-            :sources="result.sources || []"
-          />
+            <AssistantAnswerCard
+              v-if="result"
+              :question="lastQuestion"
+              :result="result"
+              :loading="loading"
+            />
+
+            <AssistantSourceList
+              v-if="result"
+              :sources="result.sources || []"
+            />
+          </template>
         </div>
       </div>
     </section>
@@ -42,6 +48,9 @@ import AssistantInputBox from '../components/assistant/AssistantInputBox.vue'
 import AssistantSourceList from '../components/assistant/AssistantSourceList.vue'
 import { useAssistantChat } from '../composables/useAssistantChat'
 import MainLayout from '../layouts/MainLayout.vue'
+import { useAppShell } from '../stores/appShell'
+
+const { featureSwitches } = useAppShell()
 
 const {
   form,

@@ -220,7 +220,7 @@ public class MyCenterServiceImpl implements MyCenterService {
         int replyCount = countMyReplies(user.getId());
         MyCenterSummaryVO summaryVO = new MyCenterSummaryVO();
         summaryVO.setUserId(user.getId());
-        summaryVO.setUsername(user.getUsername());
+        summaryVO.setEmail(user.getEmail());
         summaryVO.setNickname(user.getNickname());
         summaryVO.setAvatarUrl(user.getAvatarUrl());
         summaryVO.setRole(user.getRole());

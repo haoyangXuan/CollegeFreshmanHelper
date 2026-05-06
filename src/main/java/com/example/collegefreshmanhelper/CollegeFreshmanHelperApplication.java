@@ -10,7 +10,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @MapperScan({
         "com.example.collegefreshmanhelper.admin.mapper",
         "com.example.collegefreshmanhelper.user.mapper",
-        "com.example.collegefreshmanhelper.forum.mapper"
+        "com.example.collegefreshmanhelper.forum.mapper",
+        "com.example.collegefreshmanhelper.report.mapper",
+        "com.example.collegefreshmanhelper.system.mapper"
 })
 public class CollegeFreshmanHelperApplication {
 

@@ -41,7 +41,7 @@
                       {{ summary?.title || '暂无头衔' }}
                     </span>
                   </div>
-                  <div class="mt-2 text-sm text-slate-500">账号：{{ summary?.username || currentUser.username }}</div>
+                  <div class="mt-2 text-sm text-slate-500">邮箱：{{ summary?.email || currentUser.email }}</div>
                   <div class="mt-1 text-sm text-slate-500">
                     {{ summary?.collegeName || '未填写学院' }} / {{ summary?.majorName || '未填写专业' }}
                   </div>

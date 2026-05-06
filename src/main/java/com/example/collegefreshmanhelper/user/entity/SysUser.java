@@ -20,6 +20,10 @@ public class SysUser extends BaseEntity {
     private Long id;
 
     private String username;
+    private String email;
+
+    @TableField("email_verified")
+    private Integer emailVerified;
 
     @JsonIgnore
     @TableField("password_hash")

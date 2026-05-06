@@ -9,7 +9,7 @@
       <div class="rounded-[24px] border border-slate-100 bg-slate-50/70 p-5">
         <div class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">封禁能力</div>
         <div class="mt-3 text-lg font-bold text-brand">管理员可封禁普通用户</div>
-        <div class="mt-2 text-sm text-slate-500">普通管理员不能封禁管理员账号，超级管理员保留最高权限。</div>
+        <div class="mt-2 text-sm text-slate-500">普通管理员不能封禁管理员，超级管理员保留最高权限。</div>
       </div>
       <div class="rounded-[24px] border border-slate-100 bg-slate-50/70 p-5">
         <div class="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">操作留痕</div>
@@ -19,7 +19,7 @@
     </div>
 
     <div class="flex flex-wrap gap-3 rounded-[24px] border border-slate-100 bg-slate-50/70 p-4">
-      <el-input v-model="filters.keyword" class="max-w-sm" clearable placeholder="搜索账号/昵称" @keyup.enter="$emit('reload')" />
+      <el-input v-model="filters.keyword" class="max-w-sm" clearable placeholder="搜索邮箱/昵称" @keyup.enter="$emit('reload')" />
       <el-select v-model="filters.role" clearable placeholder="角色" class="!w-36">
         <el-option label="新生" :value="1" />
         <el-option label="老生" :value="2" />
@@ -39,7 +39,7 @@
           <thead class="bg-slate-50 text-slate-500">
             <tr>
               <th class="px-5 py-3 text-left font-semibold">昵称</th>
-              <th class="px-5 py-3 text-left font-semibold">账号</th>
+              <th class="px-5 py-3 text-left font-semibold">邮箱</th>
               <th class="px-5 py-3 text-left font-semibold">角色</th>
               <th class="px-5 py-3 text-left font-semibold">状态</th>
               <th class="px-5 py-3 text-left font-semibold">获赞</th>
@@ -49,7 +49,7 @@
           <tbody>
             <tr v-for="user in users" :key="user.id" class="border-t border-slate-100">
               <td class="px-5 py-4 text-slate-700">{{ user.nickname }}</td>
-              <td class="px-5 py-4 text-slate-700">{{ user.username }}</td>
+              <td class="px-5 py-4 text-slate-700">{{ user.email || '-' }}</td>
               <td class="px-5 py-4"><span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ roleLabel(user.role) }}</span></td>
               <td class="px-5 py-4">
                 <span :class="user.status === 1 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'" class="rounded-full px-3 py-1 text-xs font-semibold">
@@ -75,7 +75,7 @@
                   >
                     解封用户
                   </el-button>
-                  <span v-if="!canBanUser(user) && user.role !== 9" class="text-xs text-slate-400">当前账号无权处理此用户</span>
+                  <span v-if="!canBanUser(user) && user.role !== 9" class="text-xs text-slate-400">当前管理员无权处理此用户</span>
                   <span v-if="user.role === 9" class="text-xs text-slate-400">超级管理员不可封禁</span>
                 </div>
               </td>

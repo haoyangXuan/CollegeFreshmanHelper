@@ -13,4 +13,6 @@ public interface UserService extends IService<SysUser> {
     Page<SysUser> pageUsers(long pageNum, long pageSize);
 
     SysUser findByUsername(String username);
+
+    SysUser findByEmail(String email);
 }

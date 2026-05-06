@@ -3,7 +3,7 @@
     <div class="rounded-[24px] bg-slate-50 p-5">
       <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div class="text-base font-semibold text-slate-900">问题审核</div>
+          <div class="text-base font-semibold text-slate-900">知识库审核</div>
           <p class="mt-1 text-sm text-slate-500">把论坛里的高价值帖子与回复提炼成知识草稿，人工确认后再正式入库。</p>
         </div>
         <div class="flex flex-wrap gap-3">
@@ -181,20 +181,33 @@ const editorVisible = ref(false)
 const editorForm = ref(null)
 
 function preview(content) {
-  const value = String(content || '').trim()
+  const value = normalizeRichText(content)
   if (!value) return '暂无正文'
   return value.length > 180 ? `${value.slice(0, 180)}...` : value
 }
 
+function normalizeRichText(content) {
+  const value = String(content || '').trim()
+  if (!value) return ''
+
+  if (typeof window === 'undefined') {
+    return value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  }
+
+  const parser = new DOMParser()
+  const doc = parser.parseFromString(value, 'text/html')
+  return (doc.body.textContent || '').replace(/\s+/g, ' ').trim()
+}
+
 function openEditor(item) {
   const fallbackQuestion = item.draftQuestion || item.titleSnapshot || ''
-  const fallbackAnswer = item.draftAnswer || item.contentSnapshot || ''
+  const fallbackAnswer = normalizeRichText(item.draftAnswer || item.contentSnapshot || '')
   const fallbackContext = item.draftContext || ''
   editorForm.value = reactive({
     id: item.id,
     status: item.status,
     titleSnapshot: item.titleSnapshot,
-    contentSnapshot: item.contentSnapshot,
+    contentSnapshot: normalizeRichText(item.contentSnapshot),
     questionText: fallbackQuestion,
     answerText: fallbackAnswer,
     category: item.draftCategory || '',

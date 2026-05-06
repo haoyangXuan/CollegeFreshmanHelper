@@ -31,7 +31,7 @@
         <div class="flex items-center justify-between">
           <div>
             <div class="text-base font-semibold text-slate-900">人工授予头衔</div>
-            <p class="mt-1 text-sm text-slate-500">按账号查找目标用户，支持立即佩戴与备注留痕。</p>
+            <p class="mt-1 text-sm text-slate-500">按邮箱查找目标用户，支持立即佩戴与备注留痕。</p>
           </div>
           <div class="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-500">
             共 {{ grantedTitles.length }} 条
@@ -39,7 +39,7 @@
         </div>
 
         <div class="mt-5 space-y-4 rounded-[22px] bg-white p-4">
-          <el-input v-model="grantTitleForm.username" placeholder="目标账号" />
+          <el-input v-model="grantTitleForm.email" placeholder="目标邮箱" />
           <el-select v-model="grantTitleForm.titleId" placeholder="选择头衔" class="!w-full">
             <el-option v-for="title in titleOptions" :key="title.id" :label="title.titleName" :value="title.id" />
           </el-select>

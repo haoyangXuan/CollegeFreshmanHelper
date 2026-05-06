@@ -70,10 +70,10 @@ public class AdminTitleServiceImpl implements AdminTitleService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SysUserTitle grantTitle(Long adminUserId, AdminGrantTitleRequest request) {
-        String username = normalizeUsername(request.getUsername());
-        SysUser targetUser = userService.findByUsername(username);
+        String email = normalizeEmail(request.getEmail());
+        SysUser targetUser = userService.findByEmail(email);
         if (targetUser == null) {
-            throw new BusinessException("账号不存在");
+            throw new BusinessException("邮箱不存在");
         }
         Long userId = targetUser.getId();
         getEnabledTitle(request.getTitleId());
@@ -171,12 +171,12 @@ public class AdminTitleServiceImpl implements AdminTitleService {
         return value.trim();
     }
 
-    private String normalizeUsername(String username) {
-        String normalized = normalize(username);
+    private String normalizeEmail(String email) {
+        String normalized = normalize(email);
         if (normalized == null) {
-            throw new BusinessException("账号不能为空");
+            throw new BusinessException("邮箱不能为空");
         }
-        return normalized;
+        return normalized.toLowerCase();
     }
 
     private SysUserTitle copy(SysUserTitle source) {

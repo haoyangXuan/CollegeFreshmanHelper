@@ -2,7 +2,13 @@
   <MainLayout>
     <section class="mx-auto w-full max-w-[1760px] px-4 py-6 sm:px-6 lg:px-8">
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1.75fr)_320px]">
-        <div class="min-w-0">
+        <div v-if="!featureSwitches.forumEnabled" class="xl:col-span-2">
+          <div class="rounded-[30px] border border-rose-100 bg-rose-50 px-6 py-8 text-sm leading-7 text-rose-700 shadow-soft sm:px-8">
+            {{ featureSwitches.forumCloseMessage }}
+          </div>
+        </div>
+
+        <div v-else class="order-2 min-w-0 xl:order-1">
           <div class="overflow-hidden rounded-[30px] border border-brand/10 bg-white shadow-soft">
             <div class="border-b border-slate-100 bg-[linear-gradient(180deg,#fff_0%,#fbf7f6_100%)] px-5 py-5 sm:px-7">
               <div class="flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
@@ -21,9 +27,6 @@
                   </el-select>
                   <el-button class="!border-brand/15 !text-brand" :loading="loadingPosts" @click="resetPostFeed">
                     刷新帖子
-                  </el-button>
-                  <el-button type="danger" class="!border-brand !bg-brand hover:!bg-brand-dark" @click="currentUser ? scrollToComposer() : openAuth('login')">
-                    {{ currentUser ? '发布新帖' : '登录后发帖' }}
                   </el-button>
                 </div>
               </div>
@@ -149,7 +152,7 @@
           </div>
         </div>
 
-        <aside ref="composerRef" class="xl:sticky xl:top-24 xl:self-start">
+        <aside ref="composerRef" class="order-1 xl:sticky xl:top-24 xl:order-2 xl:self-start">
           <div class="space-y-3 xl:max-h-[calc(100vh-120px)] xl:overflow-y-auto xl:pr-1">
             <div class="rounded-[26px] border border-brand/10 bg-white p-4 shadow-soft">
               <div class="text-xs font-bold uppercase tracking-[0.3em] text-brand">Post Tips</div>
@@ -246,7 +249,7 @@ import { titleBadgeClass } from '../utils/titleBadge'
 const router = useRouter()
 const composerRef = ref(null)
 const loadMoreTrigger = ref(null)
-const { currentUser, ensureShellReady, openAuth } = useAppShell()
+const { currentUser, ensureShellReady, openAuth, featureSwitches } = useAppShell()
 const FORUM_FEED_STATE_KEY = 'forum-feed-state'
 
 const posts = ref([])
@@ -297,10 +300,6 @@ function formatDateTime(value) {
     hour: '2-digit',
     minute: '2-digit'
   })
-}
-
-function scrollToComposer() {
-  composerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 function formatImageSize(bytes) {

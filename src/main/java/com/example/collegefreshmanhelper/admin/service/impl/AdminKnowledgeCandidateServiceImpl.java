@@ -241,7 +241,7 @@ public class AdminKnowledgeCandidateServiceImpl implements AdminKnowledgeCandida
                 .eq(ForumReply::getDeleted, 0)
                 .eq(ForumReply::getStatus, 1)
                 .eq(ForumReply::getVisibility, 1)
-                .ge(ForumReply::getLikeCount, 5)
+                .ge(ForumReply::getLikeCount, 10)
                 .eq(ForumReply::getQaSyncStatus, 0)
                 .orderByDesc(ForumReply::getLikeCount)
                 .last("LIMIT 50"))

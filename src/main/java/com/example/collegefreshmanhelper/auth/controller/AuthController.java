@@ -3,6 +3,7 @@ package com.example.collegefreshmanhelper.auth.controller;
 import cn.dev33.satoken.annotation.SaCheckLogin;
 import com.example.collegefreshmanhelper.auth.dto.LoginRequest;
 import com.example.collegefreshmanhelper.auth.dto.RegisterRequest;
+import com.example.collegefreshmanhelper.auth.dto.SendRegisterCodeRequest;
 import com.example.collegefreshmanhelper.auth.service.AuthService;
 import com.example.collegefreshmanhelper.auth.vo.LoginVO;
 import com.example.collegefreshmanhelper.common.annotation.RateLimit;
@@ -24,6 +25,19 @@ public class AuthController {
 
     private final AuthService authService;
 
+    /**
+     * 发送注册邮箱验证码。
+     */
+    @RateLimit(key = "auth:register:code", windowSeconds = 60, maxRequests = 5, target = RateLimitTarget.IP, message = "验证码发送过于频繁，请稍后再试")
+    @PostMapping("/register/code")
+    public ApiResponse<Void> sendRegisterCode(@Valid @RequestBody SendRegisterCodeRequest request) {
+        authService.sendRegisterCode(request);
+        return ApiResponse.success();
+    }
+
+    /**
+     * 使用邮箱验证码完成注册。
+     */
     @RateLimit(key = "auth:register", windowSeconds = 600, maxRequests = 5, target = RateLimitTarget.IP, message = "注册过于频繁，请 10 分钟后再试")
     @PostMapping("/register")
     public ApiResponse<SysUser> register(@Valid @RequestBody RegisterRequest request) {

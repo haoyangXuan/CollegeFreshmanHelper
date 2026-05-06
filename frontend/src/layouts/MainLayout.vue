@@ -8,7 +8,7 @@
           </div>
           <div class="min-w-0">
             <div class="truncate text-lg font-bold tracking-tight text-brand sm:text-2xl">河北工程大学</div>
-            <div class="truncate text-xs tracking-wide text-slate-500 sm:text-sm">新生入学帮助系统</div>
+            <div class="truncate text-xs tracking-wide text-slate-500 sm:text-sm">（个人学习用，非官方）</div>
           </div>
         </RouterLink>
 
@@ -190,14 +190,13 @@
         :rules="loginRules"
         label-position="top"
         status-icon
-        @keyup.enter="handleLoginSubmit"
       >
-        <el-form-item label="账号" prop="username" :error="loginFieldErrors.username">
+        <el-form-item label="邮箱" prop="email" :error="loginFieldErrors.email">
           <el-input
-            v-model="loginForm.username"
-            maxlength="32"
-            placeholder="请输入账号"
-            @input="clearFieldError(loginFieldErrors, 'username')"
+            v-model="loginForm.email"
+            maxlength="128"
+            placeholder="请输入邮箱"
+            @input="clearFieldError(loginFieldErrors, 'email')"
           />
         </el-form-item>
         <el-form-item label="密码" prop="password" :error="loginFieldErrors.password">
@@ -210,7 +209,7 @@
             @input="clearFieldError(loginFieldErrors, 'password')"
           />
         </el-form-item>
-        <p class="mb-4 text-xs leading-6 text-slate-400">账号不能包含前后空格，密码至少 8 位。</p>
+        <p class="mb-4 text-xs leading-6 text-slate-400">请输入注册邮箱和密码。</p>
         <el-button
           type="danger"
           class="!h-11 !w-full !border-brand !bg-brand !font-semibold hover:!bg-brand-dark"
@@ -228,15 +227,32 @@
         :rules="registerRules"
         label-position="top"
         status-icon
-        @keyup.enter="handleRegisterSubmit"
       >
-        <el-form-item label="账号" prop="username" :error="registerFieldErrors.username">
+        <el-form-item label="邮箱" prop="email" :error="registerFieldErrors.email">
           <el-input
-            v-model="registerForm.username"
-            maxlength="32"
-            placeholder="请输入账号（建议使用qq号）"
-            @input="clearFieldError(registerFieldErrors, 'username')"
+            v-model="registerForm.email"
+            maxlength="128"
+            placeholder="请输入常用邮箱"
+            @input="clearFieldError(registerFieldErrors, 'email')"
           />
+        </el-form-item>
+        <el-form-item label="邮箱验证码" prop="emailCode" :error="registerFieldErrors.emailCode">
+          <div class="flex w-full gap-3">
+            <el-input
+              v-model="registerForm.emailCode"
+              maxlength="6"
+              placeholder="请输入6位验证码"
+              @input="clearFieldError(registerFieldErrors, 'emailCode')"
+            />
+            <el-button
+              class="!border-brand/15 !text-brand"
+              :loading="sendRegisterCodeSubmitting"
+              :disabled="sendRegisterCodeSubmitting || registerCodeCountdown > 0"
+              @click="handleSendRegisterCode"
+            >
+              {{ registerCodeCountdown > 0 ? `${registerCodeCountdown}s 后重试` : '发送验证码' }}
+            </el-button>
+          </div>
         </el-form-item>
         <el-form-item label="密码" prop="password" :error="registerFieldErrors.password">
           <el-input
@@ -282,10 +298,10 @@
           />
         </el-form-item>
         <div class="mb-4 rounded-2xl bg-slate-50 px-4 py-3 text-xs leading-6 text-slate-500">
-          账号 4 到 32 位<br />
+          邮箱需真实可用，用于接收验证码<br />
           密码至少 8 位<br />
           昵称最多 32 位<br />
-          账号不能包含前后空格
+          身份必须选择
         </div>
         <el-button
           type="danger"
@@ -293,7 +309,7 @@
           :loading="registerSubmitting"
           @click="handleRegisterSubmit"
         >
-          注册账号
+          注册
         </el-button>
       </el-form>
     </el-dialog>
@@ -325,12 +341,14 @@ const {
   authMode,
   loginSubmitting,
   registerSubmitting,
+  sendRegisterCodeSubmitting,
   loginForm,
   registerForm,
   ensureShellReady,
   openAuth,
   submitLogin: submitLoginRequest,
   submitRegister: submitRegisterRequest,
+  requestRegisterCode,
   handleLogout
 } = useAppShell()
 
@@ -339,11 +357,12 @@ const registerFormRef = ref(null)
 const mobileNavVisible = ref(false)
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
 const loginFieldErrors = reactive({
-  username: '',
+  email: '',
   password: ''
 })
 const registerFieldErrors = reactive({
-  username: '',
+  email: '',
+  emailCode: '',
   password: '',
   confirmPassword: '',
   nickname: '',
@@ -352,18 +371,22 @@ const registerFieldErrors = reactive({
 })
 
 const loginRules = {
-  username: [{ validator: validateUsername, trigger: ['blur', 'change'] }],
+  email: [{ validator: validateEmail, trigger: ['blur', 'change'] }],
   password: [{ validator: validateLoginPassword, trigger: ['blur', 'change'] }]
 }
 
 const registerRules = {
-  username: [{ validator: validateUsername, trigger: ['blur', 'change'] }],
+  email: [{ validator: validateEmail, trigger: ['blur', 'change'] }],
+  emailCode: [{ validator: validateEmailCode, trigger: ['blur', 'change'] }],
   password: [{ validator: validateRegisterPassword, trigger: ['blur', 'change'] }],
   confirmPassword: [{ validator: validateConfirmPassword, trigger: ['blur', 'change'] }],
   nickname: [{ validator: validateNickname, trigger: ['blur', 'change'] }],
   role: [{ validator: validateRole, trigger: ['blur', 'change'] }],
   admissionYear: [{ validator: validateAdmissionYear, trigger: ['blur', 'change'] }]
 }
+
+const registerCodeCountdown = ref(0)
+let registerCodeTimer = null
 
 const visibleNavItems = computed(() =>
   navItems.filter((item) => !item.adminOnly || [8, 9].includes(currentUser.value?.role))
@@ -379,6 +402,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', syncViewportWidth)
+  stopRegisterCodeTimer()
 })
 
 watch(
@@ -451,17 +475,27 @@ function clearFieldError(target, field) {
   target[field] = ''
 }
 
-function validateUsername(_rule, value, callback) {
+function validateEmail(_rule, value, callback) {
   if (!value) {
-    callback(new Error('请输入账号（建议使用qq号）'))
+    callback(new Error('请输入邮箱'))
     return
   }
-  if (value !== value.trim()) {
-    callback(new Error('账号不能包含前后空格'))
+  const normalized = String(value).trim()
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (!emailPattern.test(normalized)) {
+    callback(new Error('邮箱格式不正确'))
     return
   }
-  if (value.length < 4 || value.length > 32) {
-    callback(new Error('账号需为 4 到 32 位'))
+  callback()
+}
+
+function validateEmailCode(_rule, value, callback) {
+  if (!value) {
+    callback(new Error('请输入邮箱验证码'))
+    return
+  }
+  if (!/^\d{6}$/.test(String(value).trim())) {
+    callback(new Error('邮箱验证码需为6位'))
     return
   }
   callback()
@@ -540,20 +574,26 @@ function normalizeFieldMessage(message, field) {
 }
 
 function applyLoginFieldError(message) {
+  if (message.startsWith('email ')) {
+    loginFieldErrors.email = normalizeFieldMessage(message, 'email')
+    return true
+  }
   if (message.startsWith('username ')) {
-    loginFieldErrors.username = normalizeFieldMessage(message, 'username')
+    loginFieldErrors.email = normalizeFieldMessage(message, 'username')
+      .replace('请输入账号', '请输入邮箱')
+      .replace('账号', '邮箱')
     return true
   }
   if (message.startsWith('password ')) {
     loginFieldErrors.password = normalizeFieldMessage(message, 'password')
     return true
   }
-  if (message.includes('账号或密码错误') || message.includes('用户名或密码错误')) {
-    loginFieldErrors.password = '账号或密码错误'
+  if (message.includes('邮箱或密码错误') || message.includes('账号或密码错误') || message.includes('用户名或密码错误')) {
+    loginFieldErrors.password = '邮箱或密码错误'
     return true
   }
-  if (message.includes('账号')) {
-    loginFieldErrors.username = message
+  if (message.includes('邮箱')) {
+    loginFieldErrors.email = message
     return true
   }
   if (message.includes('密码')) {
@@ -564,8 +604,12 @@ function applyLoginFieldError(message) {
 }
 
 function applyRegisterFieldError(message) {
-  if (message.startsWith('username ')) {
-    registerFieldErrors.username = normalizeFieldMessage(message, 'username')
+  if (message.startsWith('email ')) {
+    registerFieldErrors.email = normalizeFieldMessage(message, 'email')
+    return true
+  }
+  if (message.startsWith('emailCode ')) {
+    registerFieldErrors.emailCode = normalizeFieldMessage(message, 'emailCode')
     return true
   }
   if (message.startsWith('password ')) {
@@ -588,8 +632,12 @@ function applyRegisterFieldError(message) {
     registerFieldErrors.confirmPassword = message
     return true
   }
-  if (message.includes('账号')) {
-    registerFieldErrors.username = message
+  if (message.includes('邮箱')) {
+    registerFieldErrors.email = message
+    return true
+  }
+  if (message.includes('验证码')) {
+    registerFieldErrors.emailCode = message
     return true
   }
   if (message.includes('密码')) {
@@ -611,13 +659,47 @@ function applyRegisterFieldError(message) {
   return false
 }
 
+function startRegisterCodeCountdown(seconds = 60) {
+  stopRegisterCodeTimer()
+  registerCodeCountdown.value = seconds
+  registerCodeTimer = window.setInterval(() => {
+    if (registerCodeCountdown.value <= 1) {
+      stopRegisterCodeTimer()
+      return
+    }
+    registerCodeCountdown.value -= 1
+  }, 1000)
+}
+
+function stopRegisterCodeTimer() {
+  if (registerCodeTimer) {
+    window.clearInterval(registerCodeTimer)
+    registerCodeTimer = null
+  }
+  registerCodeCountdown.value = 0
+}
+
+async function handleSendRegisterCode() {
+  clearFieldError(registerFieldErrors, 'email')
+  const valid = await registerFormRef.value.validateField('email').then(() => true).catch(() => false)
+  if (!valid) return
+  try {
+    await requestRegisterCode({ email: registerForm.email.trim() })
+    startRegisterCodeCountdown(60)
+  } catch (error) {
+    if (!applyRegisterFieldError(error.message)) {
+      ElMessage.error(error.message)
+    }
+  }
+}
+
 async function handleLoginSubmit() {
   resetFieldErrors(loginFieldErrors)
   const isValid = await loginFormRef.value.validate().then(() => true).catch(() => false)
   if (!isValid) return
   try {
     await submitLoginRequest({
-      username: loginForm.username.trim(),
+      email: loginForm.email.trim(),
       password: loginForm.password
     })
   } catch (error) {
@@ -633,7 +715,8 @@ async function handleRegisterSubmit() {
   if (!isValid) return
   try {
     await submitRegisterRequest({
-      username: registerForm.username.trim(),
+      email: registerForm.email.trim(),
+      emailCode: registerForm.emailCode.trim(),
       password: registerForm.password,
       nickname: registerForm.nickname.trim(),
       role: registerForm.role,

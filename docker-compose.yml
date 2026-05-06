@@ -1,0 +1,165 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-college_freshman_helper}
+      MYSQL_USER: ${MYSQL_USER:-cfh}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-REDACTED_DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.6
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  qdrant-init:
+    image: curlimages/curl:8.8.0
+    depends_on:
+      - qdrant
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-freshman_qa}
+      QDRANT_VECTOR_SIZE: ${QDRANT_VECTOR_SIZE:-1024}
+      QDRANT_DISTANCE: ${QDRANT_DISTANCE:-Cosine}
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        if [ -n "$$QDRANT_API_KEY" ]; then
+          until curl -fsS -H "api-key: $$QDRANT_API_KEY" "$$QDRANT_URL/collections" >/dev/null; do
+            sleep 2
+          done
+          status_code=$$(curl -s -o /tmp/qdrant-create.json -w '%{http_code}' \
+            -H "api-key: $$QDRANT_API_KEY" \
+            -X PUT "$$QDRANT_URL/collections/$$QDRANT_COLLECTION_NAME" \
+            -H "Content-Type: application/json" \
+            -d "{\"vectors\":{\"size\":$$QDRANT_VECTOR_SIZE,\"distance\":\"$$QDRANT_DISTANCE\"}}")
+        else
+          until curl -fsS "$$QDRANT_URL/collections" >/dev/null; do
+            sleep 2
+          done
+          status_code=$$(curl -s -o /tmp/qdrant-create.json -w '%{http_code}' \
+            -X PUT "$$QDRANT_URL/collections/$$QDRANT_COLLECTION_NAME" \
+            -H "Content-Type: application/json" \
+            -d "{\"vectors\":{\"size\":$$QDRANT_VECTOR_SIZE,\"distance\":\"$$QDRANT_DISTANCE\"}}")
+        fi
+        if [ "$$status_code" = "200" ] || [ "$$status_code" = "201" ] || [ "$$status_code" = "409" ]; then
+          exit 0
+        fi
+        cat /tmp/qdrant-create.json
+        exit 1
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant-init:
+        condition: service_completed_successfully
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx768m}
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-college_freshman_helper}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-REDACTED_DB_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${REDIS_DB:-0}
+      MAIL_HOST: ${MAIL_HOST}
+      MAIL_PORT: ${MAIL_PORT:-465}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-true}
+      MAIL_SMTP_SSL_ENABLE: ${MAIL_SMTP_SSL_ENABLE:-true}
+      MAIL_SMTP_STARTTLS_ENABLE: ${MAIL_SMTP_STARTTLS_ENABLE:-false}
+      MAIL_SMTP_CONNECTION_TIMEOUT: ${MAIL_SMTP_CONNECTION_TIMEOUT:-5000}
+      MAIL_SMTP_TIMEOUT: ${MAIL_SMTP_TIMEOUT:-5000}
+      MAIL_SMTP_WRITE_TIMEOUT: ${MAIL_SMTP_WRITE_TIMEOUT:-5000}
+      ALIYUN_TEXT_MODERATION_ENABLED: ${ALIYUN_TEXT_MODERATION_ENABLED:-true}
+      ALIYUN_ACCESS_KEY_ID: ${ALIYUN_ACCESS_KEY_ID:-}
+      ALIYUN_ACCESS_KEY_SECRET: ${ALIYUN_ACCESS_KEY_SECRET:-}
+      ALIYUN_TEXT_MODERATION_ENDPOINT: ${ALIYUN_TEXT_MODERATION_ENDPOINT:-green-cip.cn-shanghai.aliyuncs.com}
+      ALIYUN_TEXT_MODERATION_SERVICE: ${ALIYUN_TEXT_MODERATION_SERVICE:-comment_detection}
+      ALIYUN_TEXT_MODERATION_TIMEOUT: ${ALIYUN_TEXT_MODERATION_TIMEOUT:-3000}
+      ALIYUN_TEXT_MODERATION_FALLBACK_REVIEW: ${ALIYUN_TEXT_MODERATION_FALLBACK_REVIEW:-true}
+      ALIYUN_IMAGE_MODERATION_ENABLED: ${ALIYUN_IMAGE_MODERATION_ENABLED:-true}
+      ALIYUN_IMAGE_MODERATION_ACCESS_KEY_ID: ${ALIYUN_IMAGE_MODERATION_ACCESS_KEY_ID:-}
+      ALIYUN_IMAGE_MODERATION_ACCESS_KEY_SECRET: ${ALIYUN_IMAGE_MODERATION_ACCESS_KEY_SECRET:-}
+      ALIYUN_IMAGE_MODERATION_ENDPOINT: ${ALIYUN_IMAGE_MODERATION_ENDPOINT:-green-cip.cn-shanghai.aliyuncs.com}
+      ALIYUN_IMAGE_MODERATION_SERVICE: ${ALIYUN_IMAGE_MODERATION_SERVICE:-baselineCheck}
+      ALIYUN_IMAGE_MODERATION_TIMEOUT: ${ALIYUN_IMAGE_MODERATION_TIMEOUT:-5000}
+      ALIYUN_IMAGE_MODERATION_FALLBACK_REVIEW: ${ALIYUN_IMAGE_MODERATION_FALLBACK_REVIEW:-true}
+      ALIYUN_OSS_ENABLED: ${ALIYUN_OSS_ENABLED:-true}
+      ALIYUN_OSS_ENDPOINT: ${ALIYUN_OSS_ENDPOINT:-}
+      ALIYUN_OSS_ACCESS_KEY_ID: ${ALIYUN_OSS_ACCESS_KEY_ID:-}
+      ALIYUN_OSS_ACCESS_KEY_SECRET: ${ALIYUN_OSS_ACCESS_KEY_SECRET:-}
+      ALIYUN_OSS_BUCKET_NAME: ${ALIYUN_OSS_BUCKET_NAME:-}
+      ALIYUN_OSS_REGION_ID: ${ALIYUN_OSS_REGION_ID:-}
+      ALIYUN_OSS_PUBLIC_URL_BASE: ${ALIYUN_OSS_PUBLIC_URL_BASE:-}
+      BAILIAN_ENABLED: ${BAILIAN_ENABLED:-true}
+      BAILIAN_API_KEY: ${BAILIAN_API_KEY:-}
+      BAILIAN_LLM_MODEL: ${BAILIAN_LLM_MODEL:-qwen-plus}
+      BAILIAN_EMBEDDING_MODEL: ${BAILIAN_EMBEDDING_MODEL:-text-embedding-v4}
+      QDRANT_ENABLED: ${QDRANT_ENABLED:-true}
+      QDRANT_BASE_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-freshman_qa}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+
+volumes:
+  mysql_data:
+  redis_data:
+  qdrant_data:

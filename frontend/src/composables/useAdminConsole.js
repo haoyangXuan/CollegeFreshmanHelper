@@ -9,10 +9,12 @@ import {
   createKnowledge,
   deleteAdminPost,
   deleteAdminReply,
+  dismissAdminReport,
   approveKnowledgeCandidate,
   fetchAdminLogs,
   fetchKnowledgeCandidates,
   fetchAdminPosts,
+  fetchAdminReports,
   fetchAdminReplies,
   fetchAdminUsers,
   fetchGrantedTitles,
@@ -23,6 +25,7 @@ import {
   rejectKnowledgeCandidate,
   rejectAdminPost,
   rejectAdminReply,
+  resolveAdminReport,
   revokeTitle,
   saveKnowledgeCandidateDraft,
   scanKnowledgeCandidates,
@@ -49,6 +52,7 @@ export function useAdminConsole(appShell) {
   const adminAccounts = ref([])
   const adminPosts = ref([])
   const adminReplies = ref([])
+  const contentReports = ref([])
   const siteUsers = ref([])
   const titleOptions = ref([])
   const grantedTitles = ref([])
@@ -57,6 +61,8 @@ export function useAdminConsole(appShell) {
   const adminLogs = ref([])
   const postTotal = ref(0)
   const replyTotal = ref(0)
+  const reportTotal = ref(0)
+  const pendingReportTotal = ref(0)
   const userTotal = ref(0)
   const knowledgeCandidateTotal = ref(0)
   const knowledgeTotal = ref(0)
@@ -66,16 +72,18 @@ export function useAdminConsole(appShell) {
   const adminFilters = reactive({ keyword: '', status: null })
   const postFilters = reactive({ keyword: '', status: null, visibility: null })
   const replyFilters = reactive({ keyword: '', postId: '', status: null, visibility: null })
+  const reportFilters = reactive({ keyword: '', status: 0, targetType: null, reasonType: null })
   const userFilters = reactive({ keyword: '', role: null, status: null })
   const knowledgeFilters = reactive({ keyword: '', status: null, category: '' })
-  const knowledgeCandidateFilters = reactive({ keyword: '', status: null, sourceType: null })
+  const knowledgeCandidateFilters = reactive({ keyword: '', status: null, sourceType: 2 })
   const logFilters = reactive({ targetType: null, operationType: '' })
 
-  const adminCreateForm = reactive({ username: '', password: '', nickname: '' })
-  const grantTitleForm = reactive({ username: '', titleId: null, wearing: true, remark: '' })
+  const adminCreateForm = reactive({ email: '', password: '', nickname: '' })
+  const grantTitleForm = reactive({ email: '', titleId: null, wearing: true, remark: '' })
   const knowledgeForm = reactive({ questionText: '', answerText: '', category: '', rewardPoints: '' })
   const postPagination = reactive({ pageNum: 1, pageSize: 10 })
   const replyPagination = reactive({ pageNum: 1, pageSize: 10 })
+  const reportPagination = reactive({ pageNum: 1, pageSize: 10 })
   const userPagination = reactive({ pageNum: 1, pageSize: 10 })
   const titlePagination = reactive({ pageNum: 1, pageSize: 10 })
   const logPagination = reactive({ pageNum: 1, pageSize: 10 })
@@ -109,6 +117,30 @@ export function useAdminConsole(appShell) {
     return '其他状态'
   }
 
+  function reportStatusLabel(status) {
+    if (status === 0) return '待处理'
+    if (status === 1) return '已处理'
+    if (status === 2) return '已驳回'
+    return '未知状态'
+  }
+
+  function reportReasonLabel(reasonType) {
+    if (reasonType === 1) return '色情低俗'
+    if (reasonType === 2) return '人身攻击'
+    if (reasonType === 3) return '广告引流'
+    if (reasonType === 4) return '涉政违法'
+    if (reasonType === 5) return '造谣诈骗'
+    if (reasonType === 6) return '其他'
+    return '未知原因'
+  }
+
+  function reportHandleActionLabel(action) {
+    if (action === 1) return '隐藏内容'
+    if (action === 2) return '删除内容'
+    if (action === 3) return '驳回举报'
+    return '待处理'
+  }
+
   function knowledgeCandidateStatusLabel(status) {
     if (status === 0) return '待审核'
     if (status === 1) return '草稿待确认'
@@ -139,7 +171,9 @@ export function useAdminConsole(appShell) {
     if (targetType === 2) return '帖子'
     if (targetType === 3) return '评论'
     if (targetType === 4) return '知识库'
+    if (targetType === 5) return '举报单'
     if (targetType === 6) return '头衔'
+    if (targetType === 7) return '系统开关'
     return '其他'
   }
 
@@ -200,6 +234,29 @@ export function useAdminConsole(appShell) {
     replyTotal.value = page.total ?? adminReplies.value.length
     replyPagination.pageNum = Number(page.pageNum || replyPagination.pageNum)
     replyPagination.pageSize = Number(page.pageSize || replyPagination.pageSize)
+  }
+
+  async function loadAdminReports() {
+    const [page, pendingPage] = await Promise.all([
+      fetchAdminReports({
+        pageNum: reportPagination.pageNum,
+        pageSize: reportPagination.pageSize,
+        keyword: reportFilters.keyword || undefined,
+        status: reportFilters.status,
+        targetType: reportFilters.targetType,
+        reasonType: reportFilters.reasonType
+      }),
+      fetchAdminReports({
+        pageNum: 1,
+        pageSize: 1,
+        status: 0
+      })
+    ])
+    contentReports.value = page.records || []
+    reportTotal.value = page.total ?? contentReports.value.length
+    pendingReportTotal.value = pendingPage.total ?? 0
+    reportPagination.pageNum = Number(page.pageNum || reportPagination.pageNum)
+    reportPagination.pageSize = Number(page.pageSize || reportPagination.pageSize)
   }
 
   async function loadUserList() {
@@ -282,6 +339,8 @@ export function useAdminConsole(appShell) {
         await loadAdminPosts()
       } else if (activeTab.value === 'replies') {
         await loadAdminReplies()
+      } else if (activeTab.value === 'reports') {
+        await loadAdminReports()
       } else if (activeTab.value === 'users') {
         await loadUserList()
       } else if (activeTab.value === 'knowledge-review') {
@@ -301,21 +360,21 @@ export function useAdminConsole(appShell) {
   }
 
   async function submitCreateAdmin() {
-    if (!adminCreateForm.username.trim() || !adminCreateForm.password.trim() || !adminCreateForm.nickname.trim()) {
-      ElMessage.warning('请完整填写管理员账号信息')
+    if (!adminCreateForm.email.trim() || !adminCreateForm.password.trim() || !adminCreateForm.nickname.trim()) {
+      ElMessage.warning('请完整填写管理员邮箱信息')
       return
     }
     loading.createAdmin = true
     try {
       await createAdminUser({
-        username: adminCreateForm.username.trim(),
+        email: adminCreateForm.email.trim(),
         password: adminCreateForm.password.trim(),
         nickname: adminCreateForm.nickname.trim()
       })
-      adminCreateForm.username = ''
+      adminCreateForm.email = ''
       adminCreateForm.password = ''
       adminCreateForm.nickname = ''
-      ElMessage.success('管理员账号已创建')
+      ElMessage.success('管理员已创建')
       await loadAdminAccounts()
     } catch (error) {
       ElMessage.error(error.message)
@@ -327,7 +386,7 @@ export function useAdminConsole(appShell) {
   async function toggleAdminStatus(user) {
     try {
       await updateAdminUserStatus(user.id, user.status === 1 ? 0 : 1)
-      ElMessage.success(user.status === 1 ? '管理员账号已禁用' : '管理员账号已启用')
+      ElMessage.success(user.status === 1 ? '管理员已禁用' : '管理员已启用')
       await loadAdminAccounts()
     } catch (error) {
       ElMessage.error(error.message)
@@ -449,6 +508,70 @@ export function useAdminConsole(appShell) {
     }
   }
 
+  async function handleHideReportTarget(report) {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        `确认采纳该举报并隐藏${targetTypeLabel(report.targetType)}？`,
+        '处理举报',
+        {
+          confirmButtonText: '确认隐藏',
+          cancelButtonText: '取消',
+          inputPlaceholder: '处理备注'
+        }
+      )
+      const remark = String(value || '').trim() || '举报属实，已隐藏内容'
+      await resolveAdminReport(report.id, { action: 1, remark })
+      ElMessage.success('举报已处理，内容已隐藏')
+      await Promise.all([loadAdminReports(), loadAdminLogs()])
+    } catch (error) {
+      if (error === 'cancel' || error === 'close') return
+      ElMessage.error(error.message || '处理失败')
+    }
+  }
+
+  async function handleDeleteReportTarget(report) {
+    try {
+      const { value } = await ElMessageBox.prompt(
+        `确认采纳该举报并删除${targetTypeLabel(report.targetType)}？`,
+        '处理举报',
+        {
+          confirmButtonText: '确认删除',
+          cancelButtonText: '取消',
+          inputPlaceholder: '处理备注'
+        }
+      )
+      const remark = String(value || '').trim() || '举报属实，已删除内容'
+      await resolveAdminReport(report.id, { action: 2, remark })
+      ElMessage.success('举报已处理，内容已删除')
+      await Promise.all([loadAdminReports(), loadAdminLogs()])
+    } catch (error) {
+      if (error === 'cancel' || error === 'close') return
+      ElMessage.error(error.message || '处理失败')
+    }
+  }
+
+  async function handleDismissReport(report) {
+    try {
+      const { value } = await ElMessageBox.prompt('请填写驳回举报的原因', '驳回举报', {
+        confirmButtonText: '确认驳回',
+        cancelButtonText: '取消',
+        inputPlaceholder: '驳回原因',
+        inputValidator: (inputValue) => {
+          if (!inputValue || !inputValue.trim()) {
+            return '请填写驳回原因'
+          }
+          return true
+        }
+      })
+      await dismissAdminReport(report.id, { remark: value.trim() })
+      ElMessage.success('举报已驳回')
+      await Promise.all([loadAdminReports(), loadAdminLogs()])
+    } catch (error) {
+      if (error === 'cancel' || error === 'close') return
+      ElMessage.error(error.message || '处理失败')
+    }
+  }
+
   async function approveReply(reply) {
     try {
       await approveAdminReply(reply.id)
@@ -508,20 +631,20 @@ export function useAdminConsole(appShell) {
   }
 
   async function submitGrantTitle() {
-    const username = String(grantTitleForm.username || '').trim()
-    if (!username || !grantTitleForm.titleId) {
-      ElMessage.warning('请填写账号并选择头衔')
+    const email = String(grantTitleForm.email || '').trim()
+    if (!email || !grantTitleForm.titleId) {
+      ElMessage.warning('请填写邮箱并选择头衔')
       return
     }
     try {
       await grantTitle({
-        username,
+        email,
         titleId: grantTitleForm.titleId,
         wearing: grantTitleForm.wearing,
         remark: grantTitleForm.remark
       })
       ElMessage.success('头衔已授予')
-      grantTitleForm.username = ''
+      grantTitleForm.email = ''
       grantTitleForm.titleId = null
       grantTitleForm.wearing = true
       grantTitleForm.remark = ''
@@ -642,6 +765,22 @@ export function useAdminConsole(appShell) {
   async function reloadAdminRepliesFirstPage() {
     replyPagination.pageNum = 1
     await loadAdminReplies()
+  }
+
+  async function handleReportPageChange(pageNum) {
+    reportPagination.pageNum = pageNum
+    await loadAdminReports()
+  }
+
+  async function handleReportPageSizeChange(pageSize) {
+    reportPagination.pageSize = pageSize
+    reportPagination.pageNum = 1
+    await loadAdminReports()
+  }
+
+  async function reloadAdminReportsFirstPage() {
+    reportPagination.pageNum = 1
+    await loadAdminReports()
   }
 
   async function handleUserPageChange(pageNum) {
@@ -802,6 +941,7 @@ export function useAdminConsole(appShell) {
       adminAccounts.value = []
       adminPosts.value = []
       adminReplies.value = []
+      contentReports.value = []
       siteUsers.value = []
       titleOptions.value = []
       grantedTitles.value = []
@@ -810,6 +950,8 @@ export function useAdminConsole(appShell) {
       adminLogs.value = []
       postTotal.value = 0
       replyTotal.value = 0
+      reportTotal.value = 0
+      pendingReportTotal.value = 0
       userTotal.value = 0
       knowledgeCandidateTotal.value = 0
       knowledgeTotal.value = 0
@@ -819,6 +961,8 @@ export function useAdminConsole(appShell) {
       postPagination.pageSize = 10
       replyPagination.pageNum = 1
       replyPagination.pageSize = 10
+      reportPagination.pageNum = 1
+      reportPagination.pageSize = 10
       userPagination.pageNum = 1
       userPagination.pageSize = 10
       titlePagination.pageNum = 1
@@ -838,6 +982,7 @@ export function useAdminConsole(appShell) {
     adminAccounts,
     adminPosts,
     adminReplies,
+    contentReports,
     siteUsers,
     titleOptions,
     grantedTitles,
@@ -846,6 +991,8 @@ export function useAdminConsole(appShell) {
     adminLogs,
     postTotal,
     replyTotal,
+    reportTotal,
+    pendingReportTotal,
     userTotal,
     knowledgeCandidateTotal,
     knowledgeTotal,
@@ -854,6 +1001,7 @@ export function useAdminConsole(appShell) {
     adminFilters,
     postFilters,
     replyFilters,
+    reportFilters,
     userFilters,
     knowledgeFilters,
     knowledgeCandidateFilters,
@@ -863,6 +1011,7 @@ export function useAdminConsole(appShell) {
     knowledgeForm,
     postPagination,
     replyPagination,
+    reportPagination,
     userPagination,
     titlePagination,
     logPagination,
@@ -873,6 +1022,9 @@ export function useAdminConsole(appShell) {
     adminRoleLabel,
     roleLabel,
     postStatusLabel,
+    reportStatusLabel,
+    reportReasonLabel,
+    reportHandleActionLabel,
     knowledgeStatusLabel,
     knowledgeCandidateStatusLabel,
     knowledgeCandidateSourceLabel,
@@ -883,6 +1035,7 @@ export function useAdminConsole(appShell) {
     loadAdminAccounts,
     loadAdminPosts,
     loadAdminReplies,
+    loadAdminReports,
     loadUserList,
     loadKnowledgeList,
     loadKnowledgeCandidates,
@@ -898,6 +1051,9 @@ export function useAdminConsole(appShell) {
     confirmDeleteReply,
     approveReply,
     rejectReply,
+    handleHideReportTarget,
+    handleDeleteReportTarget,
+    handleDismissReport,
     openBanPrompt,
     handleUnbanUser,
     submitGrantTitle,
@@ -910,6 +1066,9 @@ export function useAdminConsole(appShell) {
     handleReplyPageChange,
     handleReplyPageSizeChange,
     reloadAdminRepliesFirstPage,
+    handleReportPageChange,
+    handleReportPageSizeChange,
+    reloadAdminReportsFirstPage,
     handleUserPageChange,
     handleUserPageSizeChange,
     reloadUserListFirstPage,

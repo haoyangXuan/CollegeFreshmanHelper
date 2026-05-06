@@ -8,7 +8,7 @@ import java.util.List;
 public class MyCenterSummaryVO {
 
     private Long userId;
-    private String username;
+    private String email;
     private String nickname;
     private String avatarUrl;
     private Integer role;

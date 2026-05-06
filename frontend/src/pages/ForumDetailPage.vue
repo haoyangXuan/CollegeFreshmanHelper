@@ -2,6 +2,11 @@
   <MainLayout>
     <section class="mx-auto w-full max-w-[1320px] px-4 py-8 sm:px-6 lg:px-8">
       <div class="space-y-6">
+        <div v-if="!featureSwitches.forumEnabled" class="rounded-[30px] border border-rose-100 bg-rose-50 px-6 py-8 text-sm leading-7 text-rose-700 shadow-soft sm:px-8">
+          {{ featureSwitches.forumCloseMessage }}
+        </div>
+
+        <template v-else>
         <div class="flex items-center gap-3 text-sm text-slate-400">
           <button type="button" class="font-medium text-brand transition hover:text-brand-dark" @click="goBackToForum">
             返回论坛
@@ -61,6 +66,14 @@
               {{ postDetail.liked ? '已赞' : '点赞' }} {{ postDetail.post.likeCount || 0 }}
             </button>
             <span>浏览 {{ postDetail.post.viewCount || 0 }}</span>
+            <button
+              v-if="canReportPost"
+              type="button"
+              class="inline-flex items-center gap-1.5 transition hover:text-brand"
+              @click="openReportDialog(2, postDetail.post)"
+            >
+              举报帖子
+            </button>
             <button
               v-if="canDeletePost"
               type="button"
@@ -168,6 +181,14 @@
                       {{ thread.rootReply.liked ? '已赞' : '点赞' }} {{ thread.rootReply.likeCount || 0 }}
                     </button>
                     <button
+                      v-if="canReportReply(thread.rootReply)"
+                      type="button"
+                      class="inline-flex items-center gap-1.5 transition hover:text-brand"
+                      @click="openReportDialog(3, thread.rootReply)"
+                    >
+                      举报
+                    </button>
+                    <button
                       v-if="canDeleteReply(thread.rootReply)"
                       type="button"
                       class="inline-flex items-center gap-1.5 text-rose-500 transition hover:text-rose-600"
@@ -254,6 +275,14 @@
                                 {{ child.liked ? '已赞' : '点赞' }} {{ child.likeCount || 0 }}
                               </button>
                               <button
+                                v-if="canReportReply(child)"
+                                type="button"
+                                class="inline-flex items-center gap-1.5 transition hover:text-brand"
+                                @click="openReportDialog(3, child)"
+                              >
+                                举报
+                              </button>
+                              <button
                                 v-if="canDeleteReply(child)"
                                 type="button"
                                 class="inline-flex items-center gap-1.5 text-rose-500 transition hover:text-rose-600"
@@ -301,6 +330,41 @@
           </div>
         </section>
 
+        <el-dialog v-model="reportDialogVisible" title="举报内容" width="min(92vw, 520px)">
+          <div class="space-y-4">
+            <div class="rounded-[18px] bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-600">
+              <div class="font-semibold text-slate-900">{{ reportDialogTarget.label }}</div>
+              <div class="mt-2">{{ reportDialogTarget.preview }}</div>
+            </div>
+            <el-select v-model="reportForm.reasonType" class="!w-full" placeholder="请选择举报原因">
+              <el-option label="色情低俗" :value="1" />
+              <el-option label="人身攻击" :value="2" />
+              <el-option label="广告引流" :value="3" />
+              <el-option label="涉政违法" :value="4" />
+              <el-option label="造谣诈骗" :value="5" />
+              <el-option label="其他" :value="6" />
+            </el-select>
+            <el-input
+              v-model="reportForm.reasonDetail"
+              type="textarea"
+              :rows="4"
+              maxlength="255"
+              show-word-limit
+              resize="none"
+              placeholder="补充说明（可选）"
+            />
+          </div>
+          <template #footer>
+            <div class="flex justify-end gap-3">
+              <el-button @click="closeReportDialog">取消</el-button>
+              <el-button type="danger" class="!border-brand !bg-brand hover:!bg-brand-dark" :loading="reportSubmitting" @click="submitReport">
+                提交举报
+              </el-button>
+            </div>
+          </template>
+        </el-dialog>
+        </template>
+
       </div>
     </section>
   </MainLayout>
@@ -312,20 +376,33 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import MainLayout from '../layouts/MainLayout.vue'
 import { createReply, deletePost, deleteReply, fetchPostDetail, fetchPostReplies, likePost, likeReply, unlikePost, unlikeReply } from '../api/forum'
+import { createContentReport } from '../api/report'
 import { useAppShell } from '../stores/appShell'
 import { titleBadgeClass } from '../utils/titleBadge'
 
 const route = useRoute()
 const router = useRouter()
-const { currentUser, ensureShellReady, openAuth } = useAppShell()
+const { currentUser, ensureShellReady, openAuth, featureSwitches } = useAppShell()
 
 const postDetail = ref(null)
 const replyThreads = ref([])
 const repliesLoading = ref(false)
 const submittingReply = ref(false)
 const mainReplySubmitting = ref(false)
+const reportDialogVisible = ref(false)
+const reportSubmitting = ref(false)
 const replyForm = reactive({ content: '' })
 const mainReplyForm = reactive({ content: '' })
+const reportForm = reactive({
+  targetType: null,
+  targetId: null,
+  reasonType: null,
+  reasonDetail: ''
+})
+const reportDialogTarget = reactive({
+  label: '',
+  preview: ''
+})
 const replyTarget = reactive({
   targetReplyId: null,
   parentId: null,
@@ -336,6 +413,9 @@ const replyTarget = reactive({
 const postId = computed(() => route.params.postId)
 const canDeletePost = computed(() =>
   Number(currentUser.value?.id) > 0 && Number(currentUser.value?.id) === Number(postDetail.value?.post?.userId)
+)
+const canReportPost = computed(() =>
+  Number(currentUser.value?.id) > 0 && Number(currentUser.value?.id) !== Number(postDetail.value?.post?.userId)
 )
 const replyTargetUser = computed(() => replyTarget.userNickname || '')
 const replyTargetLabel = computed(() => (replyTarget.userNickname ? '回复指定楼层' : '回复主楼'))
@@ -388,6 +468,10 @@ function prepareReply(rootReply, targetReply) {
 
 function canDeleteReply(reply) {
   return Number(currentUser.value?.id) > 0 && Number(currentUser.value?.id) === Number(reply?.userId)
+}
+
+function canReportReply(reply) {
+  return Number(currentUser.value?.id) > 0 && Number(currentUser.value?.id) !== Number(reply?.userId)
 }
 
 async function loadPostDetailData() {
@@ -472,6 +556,54 @@ async function handleCreatedReplyResult(reply) {
   ElMessage.success('回复已提交')
 }
 
+function openReportDialog(targetType, target) {
+  if (!currentUser.value) {
+    openAuth('login')
+    return
+  }
+  reportForm.targetType = targetType
+  reportForm.targetId = target.id
+  reportForm.reasonType = null
+  reportForm.reasonDetail = ''
+  reportDialogTarget.label = targetType === 2 ? '举报帖子' : '举报评论'
+  reportDialogTarget.preview = targetType === 2
+    ? `${target.title || '未命名帖子'}：${normalizeContent(target.content)}`
+    : normalizeContent(target.content)
+  reportDialogVisible.value = true
+}
+
+function closeReportDialog() {
+  reportDialogVisible.value = false
+  reportForm.targetType = null
+  reportForm.targetId = null
+  reportForm.reasonType = null
+  reportForm.reasonDetail = ''
+  reportDialogTarget.label = ''
+  reportDialogTarget.preview = ''
+}
+
+async function submitReport() {
+  if (!reportForm.reasonType) {
+    ElMessage.warning('请选择举报原因')
+    return
+  }
+  reportSubmitting.value = true
+  try {
+    await createContentReport({
+      targetType: reportForm.targetType,
+      targetId: reportForm.targetId,
+      reasonType: reportForm.reasonType,
+      reasonDetail: reportForm.reasonDetail.trim() || null
+    })
+    closeReportDialog()
+    ElMessage.success('举报已提交，我们会尽快处理')
+  } catch (error) {
+    ElMessage.error(error.message || '举报失败')
+  } finally {
+    reportSubmitting.value = false
+  }
+}
+
 async function toggleDetailPostLike() {
   if (!currentUser.value) {
     openAuth('login')
@@ -551,6 +683,7 @@ watch(
     if (nextValue && nextValue !== oldValue) {
       resetReplyTarget()
       mainReplyForm.content = ''
+      closeReportDialog()
       await Promise.all([loadPostDetailData(), loadReplies()])
     }
   }

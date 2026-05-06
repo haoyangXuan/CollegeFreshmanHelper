@@ -7,6 +7,7 @@ import com.example.collegefreshmanhelper.common.model.ApiResponse;
 import com.example.collegefreshmanhelper.common.util.LoginUserContext;
 import com.example.collegefreshmanhelper.forum.service.ForumPostImageUploadService;
 import com.example.collegefreshmanhelper.forum.vo.ForumPostImageUploadVO;
+import com.example.collegefreshmanhelper.system.service.SystemFeatureSwitchService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -24,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class ForumPostImageController {
 
     private final ForumPostImageUploadService forumPostImageUploadService;
+    private final SystemFeatureSwitchService systemFeatureSwitchService;
 
     @SaCheckLogin
     @RateLimit(key = "forum:post:image:upload", windowSeconds = 60, maxRequests = 6, target = RateLimitTarget.USER, message = "上传图片过于频繁，请稍后再试")
@@ -31,6 +33,7 @@ public class ForumPostImageController {
     public ApiResponse<ForumPostImageUploadVO> uploadTempImage(
             @RequestParam("image") MultipartFile imageFile,
             HttpServletRequest request) {
+        systemFeatureSwitchService.assertForumEnabled();
         return ApiResponse.success(forumPostImageUploadService.uploadTempImage(
                 LoginUserContext.getCurrentUserId(),
                 resolveClientIp(request),
@@ -41,6 +44,7 @@ public class ForumPostImageController {
     @SaCheckLogin
     @DeleteMapping("/temp/{uploadId}")
     public ApiResponse<Void> deleteTempImage(@PathVariable Long uploadId) {
+        systemFeatureSwitchService.assertForumEnabled();
         forumPostImageUploadService.deleteTempImage(LoginUserContext.getCurrentUserId(), uploadId);
         return ApiResponse.success();
     }

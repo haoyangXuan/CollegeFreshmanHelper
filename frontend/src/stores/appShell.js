@@ -1,27 +1,36 @@
 import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { fetchCurrentUser, login, logout, register } from '../api/auth'
+import { fetchCurrentUser, login, logout, register, sendRegisterCode } from '../api/auth'
+import { fetchPublicFeatureSwitches } from '../api/system'
 
 const currentUser = ref(null)
 const healthStatus = ref('CHECKING')
 const authDialogVisible = ref(false)
 const authMode = ref('login')
 const initialized = ref(false)
+const featureSwitches = ref({
+  forumEnabled: true,
+  forumCloseMessage: '论坛交流当前已关闭，请稍后再试',
+  assistantEnabled: true,
+  assistantCloseMessage: '智能问答当前已关闭，请稍后再试'
+})
 const loginSubmitting = ref(false)
 const registerSubmitting = ref(false)
+const sendRegisterCodeSubmitting = ref(false)
 
 const loginForm = reactive({
-  username: '',
+  email: '',
   password: ''
 })
 
 const registerForm = reactive({
-  username: '',
+  email: '',
+  emailCode: '',
   password: '',
   confirmPassword: '',
   nickname: '',
-  role: 1,
-  admissionYear: 2026
+  role: null,
+  admissionYear: null
 })
 
 const currentUserRoleLabel = computed(() => {
@@ -57,15 +66,46 @@ async function loadCurrentUser() {
   }
 }
 
+function applyFeatureSwitches(list) {
+  const next = {
+    forumEnabled: true,
+    forumCloseMessage: '论坛交流当前已关闭，请稍后再试',
+    assistantEnabled: true,
+    assistantCloseMessage: '智能问答当前已关闭，请稍后再试'
+  }
+  for (const item of list || []) {
+    if (item.featureKey === 'forum') {
+      next.forumEnabled = Boolean(item.enabled)
+      next.forumCloseMessage = item.closeMessage || next.forumCloseMessage
+    }
+    if (item.featureKey === 'assistant') {
+      next.assistantEnabled = Boolean(item.enabled)
+      next.assistantCloseMessage = item.closeMessage || next.assistantCloseMessage
+    }
+  }
+  featureSwitches.value = next
+}
+
+async function loadFeatureSwitches() {
+  try {
+    applyFeatureSwitches(await fetchPublicFeatureSwitches())
+  } catch (_error) {
+  }
+}
+
 async function refreshCurrentUser() {
   await loadCurrentUser()
+}
+
+async function refreshFeatureSwitches() {
+  await loadFeatureSwitches()
 }
 
 async function ensureShellReady() {
   if (initialized.value) {
     return
   }
-  await Promise.all([loadHealth(), loadCurrentUser()])
+  await Promise.all([loadHealth(), loadCurrentUser(), loadFeatureSwitches()])
   initialized.value = true
 }
 
@@ -83,6 +123,7 @@ async function submitLogin(payload) {
     currentUser.value = result.user
     authDialogVisible.value = false
     loginForm.password = ''
+    loginForm.email = ''
     ElMessage.success(`登录成功，欢迎你 ${result.user.nickname}`)
     return result
   } finally {
@@ -95,18 +136,29 @@ async function submitRegister(payload) {
   try {
     const user = await register(payload)
     ElMessage.success(`注册成功：${user.nickname}，请重新输入密码登录`)
-    loginForm.username = user.username || registerForm.username
+    loginForm.email = user.email || registerForm.email
     loginForm.password = ''
-    registerForm.username = ''
+    registerForm.email = ''
+    registerForm.emailCode = ''
     registerForm.password = ''
     registerForm.confirmPassword = ''
     registerForm.nickname = ''
-    registerForm.role = 1
-    registerForm.admissionYear = 2026
+    registerForm.role = null
+    registerForm.admissionYear = null
     authMode.value = 'login'
     return user
   } finally {
     registerSubmitting.value = false
+  }
+}
+
+async function requestRegisterCode(payload) {
+  sendRegisterCodeSubmitting.value = true
+  try {
+    await sendRegisterCode(payload)
+    ElMessage.success('验证码已发送，请检查邮箱')
+  } finally {
+    sendRegisterCodeSubmitting.value = false
   }
 }
 
@@ -129,14 +181,18 @@ export function useAppShell() {
     authMode,
     loginSubmitting,
     registerSubmitting,
+    sendRegisterCodeSubmitting,
     loginForm,
     registerForm,
     currentUserRoleLabel,
+    featureSwitches,
     ensureShellReady,
     openAuth,
     submitLogin,
     submitRegister,
+    requestRegisterCode,
     handleLogout,
-    refreshCurrentUser
+    refreshCurrentUser,
+    refreshFeatureSwitches
   }
 }

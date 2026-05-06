@@ -1,10 +1,10 @@
 <template>
   <div class="grid gap-6 xl:grid-cols-[340px_1fr]">
     <div class="rounded-[28px] bg-[linear-gradient(180deg,#f8fafc_0%,#fff_100%)] p-5">
-      <div class="text-base font-semibold text-slate-900">新增管理员账号</div>
-      <div class="mt-2 text-sm leading-6 text-slate-500">只创建普通管理员账号。超级管理员账号仍建议通过初始化脚本或数据库维护。</div>
+      <div class="text-base font-semibold text-slate-900">新增管理员</div>
+      <div class="mt-2 text-sm leading-6 text-slate-500">只创建普通管理员。超级管理员仍建议通过初始化脚本或数据库维护。</div>
       <div class="mt-5 space-y-4">
-        <el-input v-model="form.username" maxlength="32" placeholder="管理员账号" />
+        <el-input v-model="form.email" maxlength="128" placeholder="管理员邮箱" />
         <el-input v-model="form.password" type="password" show-password maxlength="32" placeholder="登录密码" />
         <el-input v-model="form.nickname" maxlength="32" placeholder="管理员昵称" />
         <el-button
@@ -13,14 +13,14 @@
           :loading="loadingCreateAdmin"
           @click="$emit('create-admin')"
         >
-          添加管理员账号
+          添加管理员
         </el-button>
       </div>
     </div>
 
     <div class="space-y-4">
       <div class="flex flex-wrap gap-3 rounded-[24px] border border-slate-100 bg-slate-50/70 p-4">
-        <el-input v-model="filters.keyword" class="max-w-xs" clearable placeholder="搜索账号/昵称" @keyup.enter="$emit('reload')" />
+        <el-input v-model="filters.keyword" class="max-w-xs" clearable placeholder="搜索邮箱/昵称" @keyup.enter="$emit('reload')" />
         <el-select v-model="filters.status" clearable placeholder="状态" class="!w-36">
           <el-option label="启用" :value="1" />
           <el-option label="禁用" :value="0" />
@@ -33,7 +33,7 @@
           <table class="min-w-full text-sm">
             <thead class="bg-slate-50 text-slate-500">
               <tr>
-                <th class="px-5 py-3 text-left font-semibold">账号</th>
+                <th class="px-5 py-3 text-left font-semibold">邮箱</th>
                 <th class="px-5 py-3 text-left font-semibold">昵称</th>
                 <th class="px-5 py-3 text-left font-semibold">角色</th>
                 <th class="px-5 py-3 text-left font-semibold">状态</th>
@@ -43,7 +43,7 @@
             </thead>
             <tbody>
               <tr v-for="user in accounts" :key="user.id" class="border-t border-slate-100">
-                <td class="px-5 py-4 text-slate-700">{{ user.username }}</td>
+                <td class="px-5 py-4 text-slate-700">{{ user.email || '-' }}</td>
                 <td class="px-5 py-4 text-slate-700">{{ user.nickname }}</td>
                 <td class="px-5 py-4">
                   <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ roleLabel(user.role) }}</span>

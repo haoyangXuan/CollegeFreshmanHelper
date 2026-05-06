@@ -13,6 +13,7 @@ import com.example.collegefreshmanhelper.forum.service.ForumPostService;
 import com.example.collegefreshmanhelper.forum.vo.ForumPostDetailVO;
 import com.example.collegefreshmanhelper.forum.vo.ForumPostSummaryVO;
 import com.example.collegefreshmanhelper.forum.vo.LikeToggleVO;
+import com.example.collegefreshmanhelper.system.service.SystemFeatureSwitchService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -31,17 +32,20 @@ public class ForumPostController {
 
     private final ForumPostService forumPostService;
     private final ForumLikeService forumLikeService;
+    private final SystemFeatureSwitchService systemFeatureSwitchService;
 
     @SaCheckLogin
     @RateLimit(key = "forum:post:create", windowSeconds = 60, maxRequests = 3, target = RateLimitTarget.USER, message = "发帖过于频繁，请稍后再试")
     @PostMapping
     public ApiResponse<ForumPost> createPost(@Valid @RequestBody ForumPostCreateRequest request) {
+        systemFeatureSwitchService.assertForumEnabled();
         return ApiResponse.success(forumPostService.createPost(LoginUserContext.getCurrentUserId(), request));
     }
 
     @SaCheckLogin
     @DeleteMapping("/{postId}")
     public ApiResponse<Void> deletePost(@PathVariable Long postId) {
+        systemFeatureSwitchService.assertForumEnabled();
         forumPostService.deleteOwnPost(LoginUserContext.getCurrentUserId(), postId);
         return ApiResponse.success();
     }
@@ -51,6 +55,7 @@ public class ForumPostController {
     public ApiResponse<ForumPostDetailVO> getPostDetail(
             @PathVariable Long postId,
             @RequestParam(defaultValue = "true") boolean incrementView) {
+        systemFeatureSwitchService.assertForumEnabled();
         return ApiResponse.success(forumPostService.getPostDetail(postId, incrementView, LoginUserContext.getCurrentUserIdOrNull()));
     }
 
@@ -61,6 +66,7 @@ public class ForumPostController {
             @RequestParam(defaultValue = "10") long pageSize,
             @RequestParam(defaultValue = "latest") String sortType,
             @RequestParam(required = false) String tag) {
+        systemFeatureSwitchService.assertForumEnabled();
         return ApiResponse.success(PageResult.of(forumPostService.pagePublishedPosts(pageNum, pageSize, sortType, tag, LoginUserContext.getCurrentUserIdOrNull())));
     }
 
@@ -68,6 +74,7 @@ public class ForumPostController {
     @RateLimit(key = "forum:post:like", windowSeconds = 10, maxRequests = 20, target = RateLimitTarget.USER, message = "点赞操作过于频繁，请稍后再试")
     @PostMapping("/{postId}/like")
     public ApiResponse<LikeToggleVO> likePost(@PathVariable Long postId) {
+        systemFeatureSwitchService.assertForumEnabled();
         return ApiResponse.success(forumLikeService.likePost(postId, LoginUserContext.getCurrentUserId()));
     }
 
@@ -75,6 +82,7 @@ public class ForumPostController {
     @RateLimit(key = "forum:post:like", windowSeconds = 10, maxRequests = 20, target = RateLimitTarget.USER, message = "点赞操作过于频繁，请稍后再试")
     @DeleteMapping("/{postId}/like")
     public ApiResponse<LikeToggleVO> unlikePost(@PathVariable Long postId) {
+        systemFeatureSwitchService.assertForumEnabled();
         return ApiResponse.success(forumLikeService.unlikePost(postId, LoginUserContext.getCurrentUserId()));
     }
 }

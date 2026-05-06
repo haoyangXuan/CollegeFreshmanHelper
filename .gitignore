@@ -1,0 +1,11 @@
+# 在项目根目录下，如果还没有 .gitignore，就创建一个
+echo "target/" >> .gitignore
+echo ".idea/" >> .gitignore
+echo "*.class" >> .gitignore
+echo ".DS_Store" >> .gitignore
+
+# 让 Git 停止跟踪这些已经误入仓库的文件（但保留本地文件）
+git rm -r --cached target/ .idea/ .DS_Store 2>/dev/null
+
+# 提交这个 .gitignore 变更
+git commit -m "chore: add .gitignore for IDE and build output"

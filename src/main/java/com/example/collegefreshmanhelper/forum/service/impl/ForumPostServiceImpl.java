@@ -32,6 +32,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
@@ -251,6 +253,7 @@ public class ForumPostServiceImpl extends ServiceImpl<ForumPostMapper, ForumPost
         if (!Objects.equals(post.getUserId(), currentUserId)) {
             throw new BusinessException("只能删除自己发布的帖子");
         }
+        List<String> imageObjectKeys = listPostImageObjectKeys(postId);
 
         lambdaUpdate()
                 .eq(ForumPost::getId, postId)
@@ -277,6 +280,13 @@ public class ForumPostServiceImpl extends ServiceImpl<ForumPostMapper, ForumPost
                             .set(ForumReply::getManualDeleteReason, USER_DELETE_REASON);
             forumReplyMapper.update(null, wrapper);
         }
+
+        forumPostImageService.lambdaUpdate()
+                .eq(ForumPostImage::getPostId, postId)
+                .eq(ForumPostImage::getDeleted, 0)
+                .set(ForumPostImage::getDeleted, 1)
+                .update();
+        schedulePostImageDeletionAfterCommit(imageObjectKeys);
     }
 
     @Override
@@ -448,6 +458,37 @@ public class ForumPostServiceImpl extends ServiceImpl<ForumPostMapper, ForumPost
             return "";
         }
         return value.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private List<String> listPostImageObjectKeys(Long postId) {
+        return forumPostImageService.lambdaQuery()
+                .eq(ForumPostImage::getPostId, postId)
+                .eq(ForumPostImage::getDeleted, 0)
+                .list()
+                .stream()
+                .map(ForumPostImage::getObjectKey)
+                .filter(Objects::nonNull)
+                .filter(key -> !key.isBlank())
+                .toList();
+    }
+
+    /**
+     * 正式图片删除放到事务提交后执行，避免数据库回滚时提前清空 OSS 对象。
+     */
+    private void schedulePostImageDeletionAfterCommit(List<String> objectKeys) {
+        if (objectKeys == null || objectKeys.isEmpty()) {
+            return;
+        }
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            objectKeys.forEach(postImageStorageService::deleteObjectQuietly);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                objectKeys.forEach(postImageStorageService::deleteObjectQuietly);
+            }
+        });
     }
 
     private record PostAuditDecision(int status, int visibility, String reason) {
