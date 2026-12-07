@@ -63,12 +63,10 @@ mysql --default-character-set=utf8mb4 -h 127.0.0.1 -u "$DB_USERNAME" -p < sql/re
 
 配置好问答服务后，可在「知识库审核」扫描论坛候选、编辑草稿并审核入库。在「智能问答」中提出相关问题并查看来源，再到「知识库运营」下线该条知识。用同一个问题重新提问，检查回答来源里是否还有该知识 ID。
 
-## 代码与文档
+## 代码目录
 
 | 路径 | 内容 |
 | --- | --- |
 | [frontend/](frontend/) | 前端页面、组件和 API 封装 |
 | [src/main/java/](src/main/java/) | 后端业务代码 |
 | [db/migration/](src/main/resources/db/migration/) | Flyway 数据库迁移和种子数据 |
-| [API.md](API.md) | 接口说明 |
-| [README-prod.md](README-prod.md) | 构建、部署与运维 |
