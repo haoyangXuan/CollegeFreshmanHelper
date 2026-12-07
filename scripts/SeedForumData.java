@@ -17,7 +17,7 @@ public class SeedForumData {
 
     private static final String URL = "jdbc:mysql://127.0.0.1:3306/college_freshman_helper?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false";
     private static final String USERNAME = "root";
-    private static final String PASSWORD = "REDACTED_DB_PASSWORD";
+    private static final String PASSWORD = System.getenv().getOrDefault("DB_PASSWORD", "");
     private static final long ID_BASE = 2050000000000000000L;
 
     private final Random random = new Random(20260429L);

@@ -23,7 +23,7 @@ public class ResetAndSeedDemoData {
 
     private static final String URL = "jdbc:mysql://127.0.0.1:3306/college_freshman_helper?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false";
     private static final String USERNAME = "root";
-    private static final String PASSWORD = "REDACTED_DB_PASSWORD";
+    private static final String PASSWORD = System.getenv().getOrDefault("DB_PASSWORD", "");
     private static final String DEFAULT_PASSWORD_HASH = "$2y$10$uIVuRbpCL82VxYPtSkDhoOeTb59UadsDMI6boVBwHl.XXX3WT7Hdm";
     private static final long ID_BASE = 2060000000000000000L;
 

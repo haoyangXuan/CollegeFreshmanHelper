@@ -5,7 +5,7 @@ services:
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:-college_freshman_helper}
       MYSQL_USER: ${MYSQL_USER:-cfh}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-REDACTED_DB_PASSWORD}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       TZ: ${TZ:-Asia/Shanghai}
     command:
@@ -97,7 +97,7 @@ services:
       SPRING_PROFILES_ACTIVE: prod
       DB_URL: ${DB_URL:-jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-college_freshman_helper}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
       DB_USERNAME: ${DB_USERNAME:-root}
-      DB_PASSWORD: ${DB_PASSWORD:-REDACTED_DB_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}

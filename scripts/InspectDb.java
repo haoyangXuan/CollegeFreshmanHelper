@@ -7,7 +7,7 @@ public class InspectDb {
     public static void main(String[] args) throws Exception {
         String url = "jdbc:mysql://127.0.0.1:3306/college_freshman_helper?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false";
         String username = "root";
-        String password = "REDACTED_DB_PASSWORD";
+        String password = System.getenv().getOrDefault("DB_PASSWORD", "");
 
         try (Connection connection = DriverManager.getConnection(url, username, password);
              Statement statement = connection.createStatement()) {

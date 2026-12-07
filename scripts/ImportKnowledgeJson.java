@@ -33,7 +33,6 @@ public class ImportKnowledgeJson {
 
     private static final String DEFAULT_DB_URL = "jdbc:mysql://127.0.0.1:3306/college_freshman_helper?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false";
     private static final String DEFAULT_DB_USERNAME = "root";
-    private static final String DEFAULT_DB_PASSWORD = "REDACTED_DB_PASSWORD";
 
     private static final String DEFAULT_COLLECTION_NAME = "freshman_qa";
     private static final String DEFAULT_EMBEDDING_MODEL = "text-embedding-v4";
@@ -414,7 +413,7 @@ public class ImportKnowledgeJson {
             return new RuntimeConfig(
                     env("DB_URL", DEFAULT_DB_URL),
                     env("DB_USERNAME", DEFAULT_DB_USERNAME),
-                    env("DB_PASSWORD", DEFAULT_DB_PASSWORD),
+                    env("DB_PASSWORD", ""),
                     env("QDRANT_COLLECTION_NAME", DEFAULT_COLLECTION_NAME),
                     env("BAILIAN_EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL),
                     env("BAILIAN_LLM_MODEL", DEFAULT_LLM_MODEL),

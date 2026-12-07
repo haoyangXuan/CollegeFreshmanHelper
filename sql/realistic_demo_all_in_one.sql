@@ -4,7 +4,7 @@
 -- 用途：清空当前演示/业务数据，然后按顺序导入完整演示数据。
 -- 执行方式示例：
 --   mysql --default-character-set=utf8mb4 -h 127.0.0.1 -P 3306 -ucfh_app -p < sql/realistic_demo_all_in_one.sql
---   docker exec -i my-mysql mysql --default-character-set=utf8mb4 -ucfh_app -p < sql/realistic_demo_all_in_one.sql
+--   docker exec -i my-mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --default-character-set=utf8mb4 -u"$MYSQL_USER"' < sql/realistic_demo_all_in_one.sql
 --
 -- 注意：这里只清空业务演示数据，保留表结构、Flyway 迁移记录、管理员账号、头衔定义和系统开关。
 
