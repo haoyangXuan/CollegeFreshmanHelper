@@ -16,7 +16,7 @@
                   <div class="text-xs font-bold uppercase tracking-[0.3em] text-brand">Forum Plaza</div>
                   <h1 class="mt-3 text-[30px] font-bold tracking-tight text-slate-900 sm:text-[36px]">论坛交流</h1>
                   <p class="mt-3 max-w-4xl text-sm leading-7 text-slate-500">
-                    宿舍、学习、食堂、军训与校园生活问题集中在这里讨论。现在采用更接近贴吧的长列表布局，让浏览帖子成为页面核心。
+                    宿舍、学习、食堂、军训与校园生活问题集中在这里讨论。
                   </p>
                 </div>
 

@@ -13,11 +13,11 @@
     </div>
 
     <div class="px-6 py-6 sm:px-7">
-      <div v-if="question" class="rounded-[20px] bg-slate-50 px-4 py-4">
+      <div v-if="question" class="rounded-[22px] border border-slate-100 bg-slate-50/80 px-4 py-4">
         <div class="text-sm leading-7 text-slate-600">{{ question }}</div>
       </div>
 
-      <div class="mt-5 rounded-[24px] border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#fcfcfc_100%)] px-5 py-5 sm:px-6">
+      <div class="mt-5 rounded-[24px] border border-slate-100 bg-[linear-gradient(180deg,#ffffff_0%,#fcfcfc_100%)] px-5 py-5 shadow-[0_18px_40px_-30px_rgba(15,23,42,0.4)] sm:px-6">
         <div
           class="prose prose-slate min-h-[160px] max-w-none text-[15px] leading-8 prose-p:my-3 prose-ul:my-3 prose-ol:my-3 prose-li:my-1 prose-strong:text-slate-900 prose-headings:text-slate-900"
           v-html="renderedAnswer"

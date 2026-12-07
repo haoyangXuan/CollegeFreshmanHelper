@@ -3,7 +3,7 @@
     <section class="mx-auto w-full max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
       <div class="rounded-[32px] border border-brand/10 bg-white p-8 shadow-soft">
         <div class="text-xs font-bold uppercase tracking-[0.35em] text-brand">Guide</div>
-        <h1 class="mt-4 text-4xl font-bold text-slate-900">入学指南</h1>
+        <h1 class="mt-4 text-4xl font-bold text-slate-900">入学指南（待完善）</h1>
         <div class="mt-8 grid gap-5 md:grid-cols-2 xl:grid-cols-4">
           <div v-for="item in guideItems" :key="item.title" class="rounded-[24px] bg-[linear-gradient(180deg,#f8fafc_0%,#fff_100%)] p-6 shadow-soft">
             <div class="text-xl font-bold text-slate-900">{{ item.title }}</div>

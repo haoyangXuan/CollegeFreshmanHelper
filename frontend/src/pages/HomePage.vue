@@ -45,8 +45,7 @@
               <div class="mt-8 grid gap-3 sm:mt-12 sm:gap-4 sm:grid-cols-3">
                 <div class="rounded-[22px] bg-white/80 p-4 shadow-soft ring-1 ring-white sm:rounded-[26px] sm:p-5">
                   <div class="text-xs font-bold uppercase tracking-[0.28em] text-brand">Forum</div>
-                  <div class="mt-2 text-xl font-bold text-slate-900 sm:mt-3 sm:text-2xl">贴吧式交流</div>
-                  <div class="mt-2 text-sm leading-7 text-slate-500">先看帖，再进入主楼与楼中楼讨论。</div>
+                  <div class="mt-2 text-xl font-bold text-slate-900 sm:mt-3 sm:text-2xl">论坛交流</div>
                 </div>
                 <div class="rounded-[22px] bg-white/80 p-4 shadow-soft ring-1 ring-white sm:rounded-[26px] sm:p-5">
                   <div class="text-xs font-bold uppercase tracking-[0.28em] text-brand">Guide</div>
@@ -64,31 +63,30 @@
 
           <div class="grid gap-3 bg-[linear-gradient(180deg,#f8fafc_0%,#ffffff_100%)] p-5 sm:gap-4 sm:grid-cols-2 sm:p-8 lg:p-10">
             <div class="rounded-[22px] bg-white p-5 shadow-soft sm:rounded-[28px] sm:p-6">
-              <div class="text-sm font-bold uppercase tracking-[0.28em] text-brand">Campus Notes</div>
-              <div class="mt-3 text-xl font-bold text-slate-900 sm:mt-4 sm:text-2xl">新生最关心</div>
+              <div class="text-sm font-bold uppercase tracking-[0.28em] text-brand">Features</div>
+              <div class="mt-3 text-xl font-bold text-slate-900 sm:mt-4 sm:text-2xl">网站主要功能</div>
               <div class="mt-3 space-y-2 text-sm leading-7 text-slate-500">
-                <div>宿舍床垫需不需要自己准备</div>
-                <div>军训时间和强度</div>
-                <div>学校食堂和作息</div>
+                <div>论坛支持发帖、楼中楼回复、点赞互动与内容沉淀</div>
+                <div>后台管理覆盖审核、举报处理、数据查看与系统开关</div>
+                <div>文本审核贯穿发帖与回复流程，辅助拦截不合规内容</div>
               </div>
             </div>
             <div class="rounded-[22px] bg-brand p-5 text-white shadow-soft sm:rounded-[28px] sm:p-6">
-              <div class="text-sm font-bold uppercase tracking-[0.28em] text-white/75">Community</div>
-              <div class="mt-3 text-xl font-bold sm:mt-4 sm:text-2xl">交流先行</div>
+              <div class="text-sm font-bold uppercase tracking-[0.28em] text-white/75">Knowledge Loop</div>
+              <div class="mt-3 text-xl font-bold sm:mt-4 sm:text-2xl">知识飞轮</div>
               <div class="mt-3 text-sm leading-7 text-white/80">
-                当前系统最完整的能力是论坛交流，适合先沉淀新生问题和老生经验。
+                新生提问与老生回答先在论坛里沉淀，经过审核与筛选后进入知识候选，再补充为结构化内容，最后回流到智能问答里继续服务下一批问题。
               </div>
             </div>
             <div class="rounded-[22px] bg-white p-5 shadow-soft sm:col-span-2 sm:rounded-[28px] sm:p-6">
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <div>
                 <div>
-                  <div class="text-sm font-bold uppercase tracking-[0.28em] text-brand">University</div>
-                  <div class="mt-3 text-xl font-bold text-slate-900 sm:mt-4 sm:text-2xl">个人学习使用，非官方网站</div>
+                  <div class="text-sm font-bold uppercase tracking-[0.28em] text-brand">Assistant</div>
+                  <div class="mt-3 text-xl font-bold text-slate-900 sm:mt-4 sm:text-2xl">智能问答</div>
                 </div>
-                <span class="inline-flex w-fit rounded-full bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700"></span>
               </div>
               <div class="mt-3 text-sm leading-7 text-slate-500 sm:mt-4">
-                河北工程大学坐落于河北邯郸，是省重点骨干大学、省部共建高校，学科门类齐全，兼具工程特色与应用型人才培养优势。
+                智能问答基于 RAG 方案运行：先把用户问题转成检索请求，从知识库中召回最相关内容，再把检索结果连同问题一起交给模型生成回答，因此比纯模型直答更贴近站内已沉淀的信息来源。
               </div>
             </div>
           </div>

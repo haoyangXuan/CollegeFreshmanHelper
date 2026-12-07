@@ -8,7 +8,7 @@
           </div>
           <div class="min-w-0">
             <div class="truncate text-lg font-bold tracking-tight text-brand sm:text-2xl">河北工程大学</div>
-            <div class="truncate text-xs tracking-wide text-slate-500 sm:text-sm">（个人学习用，非官方）</div>
+            <div class="truncate text-xs tracking-wide text-slate-500 sm:text-sm">（个人学习使用，非官方）</div>
           </div>
         </RouterLink>
 
